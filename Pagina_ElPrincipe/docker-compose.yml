@@ -47,6 +47,8 @@ services:
     build:
       context: .
       dockerfile: web/Dockerfile
+    environment:
+      API_URL: http://api:4000
     ports:
       - "127.0.0.1:${PORT:-8080}:80"
     depends_on:

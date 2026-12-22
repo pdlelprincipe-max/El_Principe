@@ -8,6 +8,8 @@ COPY web ./web
 RUN npm run build --workspace=@el-principe/web
 
 FROM nginx:1.27-alpine
-COPY web/nginx.conf /etc/nginx/conf.d/default.conf
+ENV API_URL=http://api:4000
+ENV NGINX_ENVSUBST_FILTER=^API_URL$
+COPY web/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/web/dist /usr/share/nginx/html
 EXPOSE 80

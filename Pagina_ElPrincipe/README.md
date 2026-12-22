@@ -16,6 +16,10 @@ Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálog
 
 Las sedes Centro, Norte y Sur se inicializan al iniciar la API. No se cargan productos de demostración: importa el catálogo real desde el panel de administración. El inventario y los pedidos se guardan en PostgreSQL.
 
+## Desplegar la web y la API por separado
+
+Si despliegas la web y la API como servicios independientes (por ejemplo, en Render), configura `API_URL` en el servicio web con la URL base pública de la API, sin `/api` al final, por ejemplo `https://mi-api.onrender.com`. Nginx usa esa URL para reenviar las solicitudes `/api/` y `/uploads/`. En Docker Compose se configura automáticamente como `http://api:4000`.
+
 ## Vincular Google
 
 La vinculación es opcional y se inicia desde **Mi cuenta** después de iniciar sesión. En Google Cloud Console crea un cliente OAuth de tipo aplicación web y agrega como URI de redirección autorizada el valor exacto de `GOOGLE_REDIRECT_URI`. Configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` en `.env`, y reinicia la API. Para desarrollo local con Vite, la URI es `http://localhost:5173/api/auth/google/callback`; en producción debe ser HTTPS y usar el dominio público de la tienda.
