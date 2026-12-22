@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { Router } from "express";
 import { zipSync } from "fflate";
 import multer from "multer";
@@ -9,9 +8,9 @@ import { readSheet } from "read-excel-file/node";
 import { requireEmployee } from "../auth.js";
 import { pool } from "../db.js";
 import { parseProductInput, ProductInputError, productIdFromSku } from "../product-fields.js";
+import { uploadsDirectory } from "../uploads.js";
 
 const router = Router();
-const uploadsDirectory = fileURLToPath(new URL("../../uploads/", import.meta.url));
 const workbookLimit = 10000;
 const workbookExpandedLimit = 30 * 1024 * 1024;
 const stockColumns = ["CODIGO", "UNIDAD_MEDIDA", "NOMBRE_PRODUCTO", "COSTO_INC_IGV", "PRECIO_VENTA", "STOCK"];

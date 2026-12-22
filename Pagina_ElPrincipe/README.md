@@ -20,6 +20,8 @@ Las sedes Centro, Norte y Sur se inicializan al iniciar la API. No se cargan pro
 
 Si despliegas la web y la API como servicios independientes (por ejemplo, en Render), configura `API_URL` en el servicio web con la URL base pública de la API, sin `/api` al final, por ejemplo `https://mi-api.onrender.com`. Nginx usa esa URL para reenviar las solicitudes `/api/` y `/uploads/`. En Docker Compose se configura automáticamente como `http://api:4000`.
 
+En Render, el sistema de archivos del servicio API es efímero. Para conservar las imágenes, agrega un disco persistente al servicio API con ruta de montaje `/var/data` y configura `UPLOADS_DIR=/var/data`. El disco persistente requiere un servicio compatible y una sola instancia; si necesitas varias instancias, utiliza almacenamiento de objetos compartido. Las imágenes cuyos archivos ya se perdieron deben volver a subirse.
+
 ## Vincular Google
 
 La vinculación es opcional y se inicia desde **Mi cuenta** después de iniciar sesión. En Google Cloud Console crea un cliente OAuth de tipo aplicación web y agrega como URI de redirección autorizada el valor exacto de `GOOGLE_REDIRECT_URI`. Configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` en `.env`, y reinicia la API. Para desarrollo local con Vite, la URI es `http://localhost:5173/api/auth/google/callback`; en producción debe ser HTTPS y usar el dominio público de la tienda.

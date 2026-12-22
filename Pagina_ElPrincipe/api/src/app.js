@@ -1,6 +1,5 @@
 import "./config.js";
 import express from "express";
-import { fileURLToPath } from "node:url";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import helmet from "helmet";
@@ -10,11 +9,11 @@ import catalogRoutes from "./routes/catalog.js";
 import chatRoutes from "./routes/chat.js";
 import orderRoutes from "./routes/orders.js";
 import staffRoutes from "./routes/staff.js";
+import { uploadsDirectory } from "./uploads.js";
 
 const app = express();
 const PgSession = connectPgSimple(session);
 const isProduction = process.env.NODE_ENV === "production";
-const uploadsDirectory = fileURLToPath(new URL("../uploads/", import.meta.url));
 
 app.set("trust proxy", isProduction ? 1 : false);
 app.disable("x-powered-by");
