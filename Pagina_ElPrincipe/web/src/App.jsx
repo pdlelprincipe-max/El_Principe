@@ -74,6 +74,7 @@ function App() {
   const [inventory, setInventory] = useState([]);
   const [staffProducts, setStaffProducts] = useState([]);
   const [productImageFilter, setProductImageFilter] = useState("all");
+  const [selectedProductIds, setSelectedProductIds] = useState([]);
   const [staffTab, setStaffTab] = useState("orders");
   const [staffOrders, setStaffOrders] = useState([]);
   const [staffConversations, setStaffConversations] = useState([]);
@@ -94,6 +95,7 @@ function App() {
   const [productForm, setProductForm] = useState(initialProductForm);
   const [productBranchId, setProductBranchId] = useState("");
   const [productImageFile, setProductImageFile] = useState(null);
+  const [productImagePreview, setProductImagePreview] = useState("");
   const [stockFile, setStockFile] = useState(null);
   const [stockPreview, setStockPreview] = useState(null);
   const [stockImportError, setStockImportError] = useState("");
@@ -241,6 +243,20 @@ function App() {
   useEffect(() => {
     if (!productBranchId && branches.length) setProductBranchId(branches[0].id);
   }, [branches, productBranchId]);
+
+  useEffect(() => {
+    if (!productImageFile) {
+      setProductImagePreview("");
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(productImageFile);
+    setProductImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [productImageFile]);
+
+  useEffect(() => {
+    setSelectedProductIds([]);
+  }, [productImageFilter, productSearch]);
 
   useEffect(() => {
     if (!selectedProductId) return undefined;
@@ -512,6 +528,33 @@ function App() {
     setProductFormOpen(true);
   }
 
+  function selectVisibleProducts(checked) {
+    const visibleIds = visibleStaffProducts.map((product) => product.id);
+    setSelectedProductIds((current) => checked
+      ? [...new Set([...current, ...visibleIds])]
+      : current.filter((productId) => !visibleIds.includes(productId)));
+  }
+
+  async function publishSelectedProducts() {
+    if (!selectedProductIds.length) return;
+    setBusy(true);
+    try {
+      const result = await api("/staff/products/status", {
+        method: "PATCH",
+        body: JSON.stringify({ productIds: selectedProductIds, active: true }),
+      });
+      const updatedIds = new Set(result.products.map((product) => product.id));
+      setStaffProducts((current) => current.map((product) => updatedIds.has(product.id) ? { ...product, active: true } : product));
+      setSelectedProductIds([]);
+      await refreshCatalog();
+      setNotice(`${result.products.length} productos visibles para los clientes.`);
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitProduct(event) {
     event.preventDefault();
     setBusy(true);
@@ -532,23 +575,22 @@ function App() {
           initialStock: Number(initialStock),
         }),
       });
-      let imageError = "";
       if (productImageFile) {
         const formData = new FormData();
         formData.append("image", productImageFile);
-        try {
-          await api(`/staff/products/${saved.product.id}/image`, { method: "POST", body: formData });
-        } catch (error) {
-          imageError = error.message;
-        }
+        await api(`/staff/products/${saved.product.id}/image`, { method: "POST", body: formData });
+        await api(`/staff/products/${saved.product.id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ active: true }),
+        });
       }
       setProductFormOpen(false);
       setProductForm(initialProductForm);
       setEditingProductId(null);
       setProductImageFile(null);
       await Promise.all([loadStaffProducts(), loadInventory(), refreshCatalog()]);
-      setNotice(imageError
-        ? `Producto guardado, pero no se pudo guardar la imagen: ${imageError}`
+      setNotice(productImageFile
+        ? "Producto actualizado y visible para los clientes."
         : isEditing ? "Producto actualizado." : "Producto creado en la sede seleccionada.");
     } catch (error) {
       setNotice(error.message);
@@ -898,9 +940,14 @@ function App() {
                 <button type="button" className={productImageFilter === "all" ? "active" : ""} aria-pressed={productImageFilter === "all"} onClick={() => setProductImageFilter("all")}>Todos ({staffProducts.length})</button>
                 <button type="button" className={productImageFilter === "missing" ? "active" : ""} aria-pressed={productImageFilter === "missing"} onClick={() => setProductImageFilter("missing")}>Sin imagen ({productsWithoutImage.length})</button>
               </div>
-              <div className="inventory-card"><div className="inventory-tools"><strong>{visibleStaffProducts.length} productos</strong><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar por código, nombre, marca o categoría" aria-label="Buscar productos" /></div><div className="table-scroll"><table><thead><tr><th>PRODUCTO / CÓDIGO</th><th>SEDE</th><th>MARCA</th><th>CATEGORÍA</th><th>PRECIO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
-                {visibleStaffProducts.map((product) => <tr key={product.id}><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.branch_name ?? "Compartido"}</td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Visible" : "Oculto"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Ocultar a clientes" : product.image_url ? "Mostrar a clientes" : "Mostrar sin imagen"}</button></td></tr>)}
-                {!visibleStaffProducts.length && <tr><td colSpan="7"><div className="empty-results">No hay productos en este filtro.</div></td></tr>}
+              <div className="product-bulk-actions">
+                <label><input type="checkbox" checked={visibleStaffProducts.length > 0 && visibleStaffProducts.every((product) => selectedProductIds.includes(product.id))} onChange={(event) => selectVisibleProducts(event.target.checked)} aria-label="Seleccionar todos los productos mostrados" /> Seleccionar todos los mostrados</label>
+                <span>{selectedProductIds.length} seleccionados</span>
+                <button className="save-button" type="button" onClick={publishSelectedProducts} disabled={!selectedProductIds.length || busy}>Mostrar seleccionados a clientes</button>
+              </div>
+              <div className="inventory-card"><div className="inventory-tools"><strong>{visibleStaffProducts.length} productos</strong><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar por código, nombre, marca o categoría" aria-label="Buscar productos" /></div><div className="table-scroll"><table><thead><tr><th>SELECCIONAR</th><th>PRODUCTO / CÓDIGO</th><th>SEDE</th><th>MARCA</th><th>CATEGORÍA</th><th>PRECIO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
+                {visibleStaffProducts.map((product) => <tr key={product.id}><td className="product-select-cell"><input type="checkbox" checked={selectedProductIds.includes(product.id)} onChange={(event) => setSelectedProductIds((current) => event.target.checked ? [...current, product.id] : current.filter((productId) => productId !== product.id))} aria-label={`Seleccionar ${product.name}`} /></td><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.branch_name ?? "Compartido"}</td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Visible" : "Oculto"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Ocultar a clientes" : product.image_url ? "Mostrar a clientes" : "Mostrar sin imagen"}</button></td></tr>)}
+                {!visibleStaffProducts.length && <tr><td colSpan="8"><div className="empty-results">No hay productos en este filtro.</div></td></tr>}
               </tbody></table></div></div>
             </> : null}
             {productFormOpen && <div className="overlay modal-overlay"><form className="modal product-modal" onSubmit={submitProduct}><button type="button" className="close-button modal-x" onClick={() => setProductFormOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">CATÁLOGO DE LA TIENDA</span><h2>{editingProductId ? "Editar producto" : "Agregar producto"}<span>.</span></h2><p>{editingProductId ? "Los cambios se verán en el catálogo del cliente; las existencias no se modificarán." : "El producto se creará en la sede y quedará oculto hasta que decidas publicarlo. Si no tiene imagen, aparecerá en el filtro «Sin imagen»."}</p>
@@ -916,7 +963,7 @@ function App() {
               <label>Color del producto<input type="color" value={productForm.color} onChange={(event) => setProductForm({ ...productForm, color: event.target.value })} /></label>
               {editingProductId ? <><p className="image-current">Sede de este producto: {staffProducts.find((product) => product.id === editingProductId)?.branch_name ?? "Compartido"}.</p><p className="image-current">{productForm.image_url ? "Este producto ya tiene una imagen. Elige otra para reemplazarla." : "Puedes agregar una imagen; controla su visibilidad desde «Sin imagen»."}</p></> : <><label>Sede del inventario<select required value={productBranchId} onChange={(event) => setProductBranchId(event.target.value)}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label>Stock inicial<input required type="number" min="0" max="10000000" step="1" value={productForm.initialStock} onChange={(event) => setProductForm({ ...productForm, initialStock: event.target.value })} /></label></>}
               <label>Imagen (JPG, PNG o WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProductImageFile(event.target.files?.[0] ?? null)} /></label>
-              {productImageFile && <small className="selected-file">Imagen seleccionada: {productImageFile.name}</small>}
+              {productImagePreview && <div className="image-preview"><img src={productImagePreview} alt={`Vista previa de ${productForm.name || "la imagen seleccionada"}`} /><small>Vista previa: {productImageFile.name}</small></div>}
               <div className="product-form-actions"><button type="button" className="text-button" onClick={() => setProductFormOpen(false)}>Cancelar</button><button className="button primary" disabled={busy}>{busy ? "Guardando…" : editingProductId ? "Guardar cambios" : "Crear producto"}</button></div>
             </form></div>}
           </> : <div className="staff-locked"><span>♛</span><h1>Acceso para el personal</h1><p>Inicia sesión para consultar y actualizar el inventario de las sedes.</p><button className="button primary" onClick={() => openAuth("employee")}>Iniciar sesión de personal</button></div>}

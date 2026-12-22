@@ -234,11 +234,17 @@ main { width: min(1200px, calc(100% - 48px)); flex: 1; margin: 38px auto 64px; }
 .product-image-filters { display: flex; gap: 8px; margin: 0 0 12px; }
 .product-image-filters button { min-height: 38px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 700; }
 .product-image-filters button.active { border-color: var(--blue-pale); background: var(--blue-pale); color: var(--blue-dark); }
+.product-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 12px; }
+.product-bulk-actions label { display: flex; align-items: center; gap: 7px; color: var(--ink); }
+.product-bulk-actions > span { margin-right: auto; }
+.product-bulk-actions input, .product-select-cell input { width: 16px; height: 16px; accent-color: var(--blue-dark); }
 .staff-product-cell { display: flex; align-items: center; gap: 9px; min-width: 160px; }
 .staff-product-cell > img, .staff-product-cell > span { width: 34px; height: 34px; display: grid; place-items: center; object-fit: cover; border-radius: 3px; background: var(--blue-pale); color: var(--blue-dark); }
 .staff-product-cell > div { display: grid; gap: 4px; }
 .staff-product-cell small { color: var(--muted); font-size: 9px; }
 .image-current { margin: 4px 0 10px; color: var(--muted); font-size: 10px; }
+.image-preview { display: flex; align-items: center; gap: 10px; margin: 5px 0 12px; color: var(--muted); font-size: 11px; }
+.image-preview img { width: 68px; height: 68px; flex: 0 0 68px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); object-fit: contain; }
 .inventory-card { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-card); }
 .inventory-tools { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 19px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .inventory-tools input { width: min(340px, 55vw); min-height: 42px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); font-size: 13px; }

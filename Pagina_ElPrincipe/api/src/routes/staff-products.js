@@ -356,6 +356,39 @@ router.put("/products/:productId", async (req, res, next) => {
   }
 });
 
+router.patch("/products/status", async (req, res, next) => {
+  const { productIds, active } = req.body ?? {};
+  if (
+    !Array.isArray(productIds)
+    || !productIds.length
+    || productIds.some((productId) => typeof productId !== "string" || !/^[a-z0-9-]{1,60}$/.test(productId))
+    || typeof active !== "boolean"
+  ) {
+    return res.status(400).json({ error: "Selecciona productos válidos y un estado de visibilidad." });
+  }
+  const uniqueProductIds = [...new Set(productIds)];
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      "UPDATE products SET active = $1 WHERE id = ANY($2::text[]) RETURNING id, active",
+      [active, uniqueProductIds],
+    );
+    if (result.rowCount !== uniqueProductIds.length) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "No se encontraron todos los productos seleccionados; no se aplicaron cambios." });
+    }
+    await client.query("COMMIT");
+    return res.json({ products: result.rows });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
 router.patch("/products/:productId/status", async (req, res, next) => {
   const { productId } = req.params;
   const { active } = req.body ?? {};
