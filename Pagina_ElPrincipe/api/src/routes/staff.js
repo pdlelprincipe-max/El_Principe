@@ -19,7 +19,7 @@ router.get("/inventory", async (_req, res, next) => {
        FROM products p
        CROSS JOIN branches b
        LEFT JOIN inventory i ON i.product_id = p.id AND i.branch_id = b.id
-       WHERE p.active = TRUE AND (p.branch_id IS NULL OR p.branch_id = b.id)
+       WHERE p.branch_id IS NULL OR p.branch_id = b.id
        ORDER BY p.name, b.id`,
     );
     return res.json({ inventory: result.rows });
