@@ -20,7 +20,7 @@ Las sedes Centro, Norte y Sur se inicializan al iniciar la API. No se cargan pro
 
 Si despliegas la web y la API como servicios independientes (por ejemplo, en Render), configura `API_URL` en el servicio web con la URL base pública de la API, sin `/api` al final, por ejemplo `https://mi-api.onrender.com`. Nginx usa esa URL para reenviar las solicitudes `/api/` y `/uploads/`. En Docker Compose se configura automáticamente como `http://api:4000`.
 
-En Render, el sistema de archivos del servicio API es efímero. Para conservar las imágenes, agrega un disco persistente al servicio API con ruta de montaje `/var/data` y configura `UPLOADS_DIR=/var/data`. El disco persistente requiere un servicio compatible y una sola instancia; si necesitas varias instancias, utiliza almacenamiento de objetos compartido. Las imágenes cuyos archivos ya se perdieron deben volver a subirse.
+Las imágenes nuevas se guardan en Cloudinary. Configura `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET` en el servicio API de Render (no en el servicio web); localmente, agrégalas a `.env`. No compartas ni subas el API secret al repositorio. Las imágenes que se subieron antes a almacenamiento local deben volver a subirse a Cloudinary.
 
 ## Vincular Google
 
@@ -49,7 +49,7 @@ La aplicación de Vite estará en `http://localhost:5173` y enviará `/api` a Ex
 - Importación/exportación Excel de inventario por sede. La primera hoja debe tener las columnas `CODIGO`, `UNIDAD_MEDIDA`, `NOMBRE_PRODUCTO`, `COSTO_INC_IGV`, `PRECIO_VENTA` y `STOCK`; `index` es opcional. El panel permite descargar una plantilla con ejemplos y revisar el archivo antes de confirmar.
 - Al importar, `CODIGO` identifica el producto dentro de la sede seleccionada; se actualizan o crean sus datos y stock sin modificar otras sedes. Si la celda de costo está vacía, se conserva el costo registrado para ese producto y sede. Se conservan marca, categoría, descripción, imagen y estado. Los productos nuevos usan la marca `El Príncipe` y la categoría `Limpieza`; quedan ocultos hasta que el personal decida publicarlos.
 - La pestaña de productos incluye el filtro **Sin imagen**, desde donde el personal puede publicar u ocultar estos productos individualmente.
-- Imágenes de producto JPG, PNG o WebP de hasta 5 MB, guardadas en el volumen Docker persistente `product_uploads`.
+- Imágenes de producto JPG, PNG o WebP de hasta 5 MB, alojadas en Cloudinary.
 - Chatbot guiado por botones para consultar productos y sedes, agregar productos al carrito y derivar solicitudes al personal. El historial persiste y el equipo puede responder desde administración; no usa servicios de IA externos ni requiere escribir mensajes.
 - Los pedidos de recojo descuentan existencias de la sede elegida; los de delivery descuentan stock de las sedes asociadas a cada producto.
 

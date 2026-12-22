@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const money = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" });
+const staffPageSessionKey = "elprincipe.staffPage";
+const staffTabSessionKey = "elprincipe.staffTab";
+const staffTabs = ["orders", "chats", "inventory", "products"];
 const initialCheckout = { name: "", phone: "", fulfillment: "pickup", branchId: "", address: "", district: "", reference: "" };
 const initialProductForm = { sku: "", unit: "UND", name: "", description: "", brand: "", category: "Limpieza", cost: "", price: "", tag: "", color: "#048bc6", initialStock: "0" };
 const orderStatusLabels = {
@@ -76,7 +79,11 @@ function App() {
   const [productImageFilter, setProductImageFilter] = useState("all");
   const [productImageBranchFilter, setProductImageBranchFilter] = useState("all");
   const [selectedProductIds, setSelectedProductIds] = useState([]);
-  const [staffTab, setStaffTab] = useState("orders");
+  const [productStatusBusy, setProductStatusBusy] = useState(false);
+  const [staffTab, setStaffTab] = useState(() => {
+    const savedTab = sessionStorage.getItem(staffTabSessionKey);
+    return staffTabs.includes(savedTab) ? savedTab : "orders";
+  });
   const [staffOrders, setStaffOrders] = useState([]);
   const [staffConversations, setStaffConversations] = useState([]);
   const [activeConversationId, setActiveConversationId] = useState("");
@@ -131,12 +138,28 @@ function App() {
 
   useEffect(() => {
     Promise.all([refreshCatalog(), api("/auth/me")])
-      .then(([, sessionResult]) => {
+      .then(async ([, sessionResult]) => {
         setAccount(sessionResult.account);
+        if (sessionResult.account?.role === "employee" && sessionStorage.getItem(staffPageSessionKey) === "staff") {
+          setPage("staff");
+          await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders(), loadStaffChats()]);
+        } else {
+          sessionStorage.removeItem(staffPageSessionKey);
+        }
       })
       .catch((error) => setLoadError(error.message))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (account?.role !== "employee") return;
+    if (page === "staff") sessionStorage.setItem(staffPageSessionKey, "staff");
+    else sessionStorage.removeItem(staffPageSessionKey);
+  }, [page, account?.role]);
+
+  useEffect(() => {
+    if (account?.role === "employee") sessionStorage.setItem(staffTabSessionKey, staffTab);
+  }, [staffTab, account?.role]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -367,6 +390,13 @@ function App() {
         await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders(), loadStaffChats()]);
       }
     } catch (error) {
+      if (authMode === "employee") {
+        setAuthOpen(false);
+        setCheckoutAfterAuth(false);
+        setPage("shop");
+        sessionStorage.removeItem(staffPageSessionKey);
+        sessionStorage.removeItem(staffTabSessionKey);
+      }
       setNotice(error.message);
     } finally {
       setBusy(false);
@@ -378,6 +408,8 @@ function App() {
       await api("/auth/logout", { method: "POST" });
       setAccount(null);
       setPage("shop");
+      sessionStorage.removeItem(staffPageSessionKey);
+      sessionStorage.removeItem(staffTabSessionKey);
       setInventory([]);
       setAccountSettingsOpen(false);
       setNotice("Cerraste sesión.");
@@ -538,21 +570,24 @@ function App() {
 
   async function publishSelectedProducts() {
     if (!selectedProductIds.length) return;
-    setBusy(true);
+    const productIds = [...selectedProductIds];
+    const previousProducts = staffProducts;
+    setStaffProducts((current) => current.map((product) => productIds.includes(product.id) ? { ...product, active: true } : product));
+    setSelectedProductIds([]);
+    setProductStatusBusy(true);
     try {
       const result = await api("/staff/products/status", {
         method: "PATCH",
-        body: JSON.stringify({ productIds: selectedProductIds, active: true }),
+        body: JSON.stringify({ productIds, active: true }),
       });
-      const updatedIds = new Set(result.products.map((product) => product.id));
-      setStaffProducts((current) => current.map((product) => updatedIds.has(product.id) ? { ...product, active: true } : product));
-      setSelectedProductIds([]);
-      await refreshCatalog();
+      void refreshCatalog().catch((error) => setNotice(error.message));
       setNotice(`${result.products.length} productos visibles para los clientes.`);
     } catch (error) {
+      setStaffProducts(previousProducts);
+      setSelectedProductIds(productIds);
       setNotice(error.message);
     } finally {
-      setBusy(false);
+      setProductStatusBusy(false);
     }
   }
 
@@ -659,15 +694,21 @@ function App() {
   }
 
   async function toggleProductStatus(product) {
+    const active = !product.active;
+    setStaffProducts((current) => current.map((item) => item.id === product.id ? { ...item, active } : item));
+    setProductStatusBusy(true);
     try {
       await api(`/staff/products/${product.id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ active: !product.active }),
+        body: JSON.stringify({ active }),
       });
-      await Promise.all([loadStaffProducts(), loadInventory(), refreshCatalog()]);
-      setNotice(product.active ? "Producto deshabilitado en la tienda." : "Producto activado en la tienda.");
+      void refreshCatalog().catch((error) => setNotice(error.message));
+      setNotice(active ? "Producto activado en la tienda." : "Producto deshabilitado en la tienda.");
     } catch (error) {
+      setStaffProducts((current) => current.map((item) => item.id === product.id ? { ...item, active: product.active } : item));
       setNotice(error.message);
+    } finally {
+      setProductStatusBusy(false);
     }
   }
 
@@ -957,10 +998,10 @@ function App() {
               <div className="product-bulk-actions">
                 <label><input type="checkbox" checked={visibleStaffProducts.length > 0 && visibleStaffProducts.every((product) => selectedProductIds.includes(product.id))} onChange={(event) => selectVisibleProducts(event.target.checked)} aria-label="Seleccionar todos los productos mostrados" /> Seleccionar todos los mostrados</label>
                 <span>{selectedProductIds.length} seleccionados</span>
-                <button className="save-button" type="button" onClick={publishSelectedProducts} disabled={!selectedProductIds.length || busy}>Mostrar seleccionados a clientes</button>
+                <button className="save-button" type="button" onClick={publishSelectedProducts} disabled={!selectedProductIds.length || productStatusBusy}>{productStatusBusy ? "Actualizando…" : "Mostrar seleccionados a clientes"}</button>
               </div>
               <div className="inventory-card"><div className="inventory-tools"><strong>{visibleStaffProducts.length} productos</strong><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar por código, nombre, marca o categoría" aria-label="Buscar productos" /></div><div className="table-scroll"><table><thead><tr><th>SELECCIONAR</th><th>PRODUCTO / CÓDIGO</th><th>SEDE</th><th>MARCA</th><th>CATEGORÍA</th><th>PRECIO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
-                {visibleStaffProducts.map((product) => <tr key={product.id}><td className="product-select-cell"><input type="checkbox" checked={selectedProductIds.includes(product.id)} onChange={(event) => setSelectedProductIds((current) => event.target.checked ? [...current, product.id] : current.filter((productId) => productId !== product.id))} aria-label={`Seleccionar ${product.name}`} /></td><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.branch_name ?? "Compartido"}</td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Visible" : "Oculto"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Ocultar a clientes" : product.image_url ? "Mostrar a clientes" : "Mostrar sin imagen"}</button></td></tr>)}
+                {visibleStaffProducts.map((product) => <tr key={product.id}><td className="product-select-cell"><input type="checkbox" checked={selectedProductIds.includes(product.id)} onChange={(event) => setSelectedProductIds((current) => event.target.checked ? [...current, product.id] : current.filter((productId) => productId !== product.id))} aria-label={`Seleccionar ${product.name}`} /></td><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.branch_name ?? "Compartido"}</td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Visible" : "Oculto"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)} disabled={productStatusBusy}>{productStatusBusy ? "Actualizando…" : product.active ? "Ocultar a clientes" : product.image_url ? "Mostrar a clientes" : "Mostrar sin imagen"}</button></td></tr>)}
                 {!visibleStaffProducts.length && <tr><td colSpan="8"><div className="empty-results">No hay productos en este filtro.</div></td></tr>}
               </tbody></table></div></div>
             </> : null}

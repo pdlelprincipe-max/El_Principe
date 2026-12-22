@@ -1,14 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Router } from "express";
 import { zipSync } from "fflate";
 import multer from "multer";
 import { readSheet } from "read-excel-file/node";
 import { requireEmployee } from "../auth.js";
+import { deleteProductImage, isCloudinaryConfigured, uploadProductImage } from "../cloudinary.js";
 import { pool } from "../db.js";
 import { parseProductInput, ProductInputError, productIdFromSku } from "../product-fields.js";
-import { uploadsDirectory } from "../uploads.js";
 
 const router = Router();
 const workbookLimit = 10000;
@@ -560,24 +558,45 @@ router.post("/products/:productId/image", uploadSingle(imageUpload, "image", "La
   if (!type.signature(req.file.buffer)) return res.status(400).json({ error: "El contenido no coincide con el tipo de imagen permitido." });
   const productId = req.params.productId;
   if (!/^[a-z0-9-]{1,60}$/.test(productId)) return res.status(400).json({ error: "El identificador del producto no es válido." });
+  if (!isCloudinaryConfigured()) {
+    return res.status(503).json({ error: "Cloudinary no está configurado en el servidor." });
+  }
 
   try {
-    const existing = await pool.query("SELECT id FROM products WHERE id = $1", [productId]);
+    const existing = await pool.query("SELECT id, image_public_id FROM products WHERE id = $1", [productId]);
     if (!existing.rowCount) return res.status(404).json({ error: "No se encontró ese producto." });
-    await mkdir(uploadsDirectory, { recursive: true });
-    const filename = `${randomUUID()}${type.extension}`;
-    await writeFile(path.join(uploadsDirectory, filename), req.file.buffer, { flag: "wx" });
+    let uploadedImage;
     try {
-      const result = await pool.query(
-        "UPDATE products SET image_url = $1 WHERE id = $2 RETURNING id, image_url",
-        [`/uploads/${filename}`, productId],
-      );
-      return res.json({ product: result.rows[0] });
+      uploadedImage = await uploadProductImage(req.file.buffer);
     } catch (error) {
-      const { unlink } = await import("node:fs/promises");
-      await unlink(path.join(uploadsDirectory, filename));
-      throw error;
+      console.error("No se pudo guardar la imagen en Cloudinary:", error);
+      return res.status(502).json({ error: "Cloudinary no pudo guardar la imagen. Verifica su configuración e inténtalo nuevamente." });
     }
+
+    let result;
+    try {
+      result = await pool.query(
+        "UPDATE products SET image_url = $1, image_public_id = $2 WHERE id = $3 RETURNING id, image_url",
+        [uploadedImage.secureUrl, uploadedImage.publicId, productId],
+      );
+    } catch (error) {
+      try {
+        await deleteProductImage(uploadedImage.publicId);
+      } catch (cleanupError) {
+        console.error("No se pudo limpiar la imagen nueva en Cloudinary:", cleanupError);
+      }
+      return next(error);
+    }
+
+    const previousPublicId = existing.rows[0].image_public_id;
+    if (previousPublicId) {
+      try {
+        await deleteProductImage(previousPublicId);
+      } catch (error) {
+        console.error("No se pudo eliminar la imagen anterior de Cloudinary:", error);
+      }
+    }
+    return res.json({ product: result.rows[0] });
   } catch (error) {
     return next(error);
   }
