@@ -844,10 +844,10 @@ function App() {
 
   return (
     <div className={`app-shell${darkMode ? " dark-theme" : ""}`}>
-      <div className="announcement"><span>TODO PARA UN HOGAR IMPECABLE</span><span>Recojo en sede o delivery · Tú eliges</span></div>
+      <div className="announcement"><span>PRODUCTOS DE LIMPIEZA PARA TU HOGAR</span><span>Recojo en sede o delivery · Tú eliges</span></div>
       <header className="site-header">
         <button className="brand" onClick={() => setPage("shop")} aria-label="El Príncipe, inicio">
-          <span className="brand-crown">♛</span><span className="brand-name">el príncipe<small>HOGAR & LIMPIEZA</small></span>
+          <img className="brand-logo" src="/logo-el-principe.jpeg" alt="El Príncipe" /><span className="brand-name">El Príncipe<small>PRODUCTOS DE LIMPIEZA</small></span>
         </button>
         {page === "shop" && <label className="search-box"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="¿Qué necesitas para tu hogar?" aria-label="Buscar productos" /></label>}
         <div className="header-actions">
@@ -863,7 +863,7 @@ function App() {
         <main>
           <section className="hero">
             <div className="hero-copy"><span className="eyebrow">TU HOGAR, EN BUENAS MANOS</span><h1>Un hogar limpio<br />se siente <em>distinto.</em></h1><p>Encuentra tus esenciales de limpieza y hogar favoritos. Lo que buscas, más cerca de ti.</p><button className="button primary" onClick={() => document.querySelector("#catalogo")?.scrollIntoView({ behavior: "smooth" })}>Descubrir productos <span>→</span></button><div className="hero-trust">✓ Inventario identificado por sede en nuestras {branches.length || 3} tiendas</div></div>
-            <div className="hero-illustration" aria-hidden="true"><div className="hero-orb" /><div className="hero-product hero-bottle"><span>PRÍNCIPE</span><small>FRESCURA PARA TU HOGAR</small></div><div className="hero-product hero-spray"><span>HOGAR+</span></div><span className="hero-sparkle">✳</span></div>
+            <div className="hero-illustration" aria-hidden="true"><div className="hero-orb" /><img className="hero-logo" src="/logo-el-principe.jpeg" alt="" /></div>
           </section>
           <section className="benefit-row"><article><span>⌂</span><div><strong>Compra sin complicaciones</strong><small>Haz tu pedido en pocos pasos</small></div></article><article><span>◎</span><div><strong>3 sedes, un solo catálogo</strong><small>Stock identificado por tienda</small></div></article><article><span>✦</span><div><strong>¿Tienes dudas?</strong><small>Estamos aquí para ayudarte</small></div></article></section>
           <section className="catalog" id="catalogo">
@@ -1025,7 +1025,7 @@ function App() {
         </main>
       )}
 
-      <footer className="site-footer"><span className="brand-name">el príncipe<small>HOGAR & LIMPIEZA</small></span><span>Hecho para que tu hogar se sienta bien.</span><span>© {new Date().getFullYear()} El Príncipe</span></footer>
+      <footer className="site-footer"><span className="footer-brand"><img src="/logo-el-principe.jpeg" alt="" /><span className="brand-name">El Príncipe<small>PRODUCTOS DE LIMPIEZA</small></span></span><span>Hecho para que tu hogar se sienta bien.</span><span>© {new Date().getFullYear()} El Príncipe</span></footer>
 
       {selectedProduct && <div className="overlay modal-overlay product-detail-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedProductId(null); }}>
         <section className="modal product-detail-modal" role="dialog" aria-modal="true" aria-labelledby="product-detail-title">
