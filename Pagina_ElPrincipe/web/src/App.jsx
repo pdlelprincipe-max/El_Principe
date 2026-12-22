@@ -74,6 +74,7 @@ function App() {
   const [inventory, setInventory] = useState([]);
   const [staffProducts, setStaffProducts] = useState([]);
   const [productImageFilter, setProductImageFilter] = useState("all");
+  const [productImageBranchFilter, setProductImageBranchFilter] = useState("all");
   const [selectedProductIds, setSelectedProductIds] = useState([]);
   const [staffTab, setStaffTab] = useState("orders");
   const [staffOrders, setStaffOrders] = useState([]);
@@ -256,7 +257,7 @@ function App() {
 
   useEffect(() => {
     setSelectedProductIds([]);
-  }, [productImageFilter, productSearch]);
+  }, [productImageFilter, productImageBranchFilter, productSearch]);
 
   useEffect(() => {
     if (!selectedProductId) return undefined;
@@ -768,11 +769,20 @@ function App() {
     return matchesBranch && matchesSearch;
   }), [inventory, inventoryBranch, inventorySearch]);
   const canEditInventory = inventoryBranch !== "all";
-  const productsWithoutImage = staffProducts.filter((product) => !product.image_url);
-  const visibleStaffProducts = useMemo(() => staffProducts.filter((product) =>
-    (productImageFilter === "all" || !product.image_url)
+  const productsForImageBranch = useMemo(() => staffProducts.filter((product) =>
+    productImageBranchFilter === "all"
+      || (productImageBranchFilter === "shared" ? !product.branch_id : !product.branch_id || product.branch_id === productImageBranchFilter),
+  ), [staffProducts, productImageBranchFilter]);
+  const productsWithImage = productsForImageBranch.filter((product) => product.image_url);
+  const productsWithoutImage = productsForImageBranch.filter((product) => !product.image_url);
+  const imageCountsByBranch = useMemo(() => new Map(branches.map((branch) => [
+    branch.id,
+    staffProducts.filter((product) => product.image_url && (!product.branch_id || product.branch_id === branch.id)).length,
+  ])), [branches, staffProducts]);
+  const visibleStaffProducts = useMemo(() => productsForImageBranch.filter((product) =>
+    (productImageFilter === "all" || (productImageFilter === "with" ? Boolean(product.image_url) : !product.image_url))
       && `${product.sku ?? ""} ${product.name} ${product.brand} ${product.category} ${product.branch_name ?? ""}`.toLocaleLowerCase("es").includes(productSearch.trim().toLocaleLowerCase("es")),
-  ), [staffProducts, productSearch, productImageFilter]);
+  ), [productsForImageBranch, productSearch, productImageFilter]);
   const visibleStaffOrders = useMemo(() => staffOrders.filter((order) => {
     const matchesStatus = orderStatusFilter === "all" || order.status === orderStatusFilter;
     const searchable = [
@@ -936,10 +946,14 @@ function App() {
                 </div>}
                 <details className="stock-format"><summary>Ver formato requerido y ejemplo</summary><p>La primera hoja debe incluir estas columnas (el orden puede variar). La columna index es opcional; el código identifica el producto dentro de la sede seleccionada.</p><div className="table-scroll"><table><thead><tr>{["index (opcional)", "CODIGO", "UNIDAD_MEDIDA", "NOMBRE_PRODUCTO", "COSTO_INC_IGV", "PRECIO_VENTA", "STOCK"].map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody><tr><td>1</td><td>COD-001</td><td>UND</td><td>Ejemplo de producto</td><td>5.50</td><td>8.90</td><td>20</td></tr><tr><td>2</td><td>COD-002</td><td>LITRO</td><td>Otro producto</td><td></td><td>12.00</td><td>0</td></tr></tbody></table></div></details>
               </section>
-              <div className="product-image-filters" role="group" aria-label="Filtrar productos">
-                <button type="button" className={productImageFilter === "all" ? "active" : ""} aria-pressed={productImageFilter === "all"} onClick={() => setProductImageFilter("all")}>Todos ({staffProducts.length})</button>
-                <button type="button" className={productImageFilter === "missing" ? "active" : ""} aria-pressed={productImageFilter === "missing"} onClick={() => setProductImageFilter("missing")}>Sin imagen ({productsWithoutImage.length})</button>
-              </div>
+              <section className="image-coverage">
+                <div className="image-coverage-heading"><div><span className="eyebrow">CONSULTA DE IMÁGENES</span><strong>Productos con imagen por sede</strong><small>Los productos compartidos también se incluyen en cada sede.</small></div><label>Sede<select value={productImageBranchFilter} onChange={(event) => setProductImageBranchFilter(event.target.value)}><option value="all">Todas las sedes ({productsWithImage.length})</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({imageCountsByBranch.get(branch.id) ?? 0})</option>)}<option value="shared">Compartidos ({staffProducts.filter((product) => product.image_url && !product.branch_id).length})</option></select></label></div>
+                <div className="product-image-filters" role="group" aria-label="Filtrar productos por imagen">
+                  <button type="button" className={productImageFilter === "all" ? "active" : ""} aria-pressed={productImageFilter === "all"} onClick={() => setProductImageFilter("all")}>Todos ({productsForImageBranch.length})</button>
+                  <button type="button" className={productImageFilter === "with" ? "active" : ""} aria-pressed={productImageFilter === "with"} onClick={() => setProductImageFilter("with")}>Con imagen ({productsWithImage.length})</button>
+                  <button type="button" className={productImageFilter === "missing" ? "active" : ""} aria-pressed={productImageFilter === "missing"} onClick={() => setProductImageFilter("missing")}>Sin imagen ({productsWithoutImage.length})</button>
+                </div>
+              </section>
               <div className="product-bulk-actions">
                 <label><input type="checkbox" checked={visibleStaffProducts.length > 0 && visibleStaffProducts.every((product) => selectedProductIds.includes(product.id))} onChange={(event) => selectVisibleProducts(event.target.checked)} aria-label="Seleccionar todos los productos mostrados" /> Seleccionar todos los mostrados</label>
                 <span>{selectedProductIds.length} seleccionados</span>

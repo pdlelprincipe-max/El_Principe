@@ -231,7 +231,14 @@ main { width: min(1200px, calc(100% - 48px)); flex: 1; margin: 38px auto 64px; }
 .stock-format summary { cursor: pointer; font-weight: 700; }
 .stock-format .table-scroll { margin-top: 9px; }
 .stock-format th, .stock-format td { white-space: nowrap; }
-.product-image-filters { display: flex; gap: 8px; margin: 0 0 12px; }
+.image-coverage { margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.image-coverage-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.image-coverage-heading > div { display: grid; gap: 4px; }
+.image-coverage-heading strong { color: var(--ink); font-size: 14px; }
+.image-coverage-heading small { color: var(--muted); font-size: 11px; }
+.image-coverage-heading label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.image-coverage-heading select { min-height: 38px; padding: 7px 28px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.product-image-filters { display: flex; gap: 8px; margin: 12px 0 0; }
 .product-image-filters button { min-height: 38px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 700; }
 .product-image-filters button.active { border-color: var(--blue-pale); background: var(--blue-pale); color: var(--blue-dark); }
 .product-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 12px; }
@@ -358,6 +365,7 @@ td strong { color: var(--ink); }
   .product-detail-copy > p { margin: 7px 0 20px; }
 }
 .dark-theme .stock-transfer, .dark-theme .stock-transfer select { border-color: var(--line); background: var(--panel); color: var(--ink); }
+.dark-theme .image-coverage, .dark-theme .image-coverage select { border-color: var(--line); background: var(--panel); color: var(--ink); }
 .dark-theme .import-error { border-color: #714a46; background: #392724; color: #f0b5ac; }
 .dark-theme .file-picker { color: #fff; }
 .dark-theme .filters select, .dark-theme .staff-heading select, .dark-theme .inventory-tools input, .dark-theme .stock-input, .dark-theme .modal label input, .dark-theme .modal label select, .dark-theme .modal label textarea, .dark-theme .staff-chat-reply input { border-color: #3a5059; background: #101c22; color: var(--ink); }
@@ -446,6 +454,8 @@ td strong { color: var(--ink); }
   .site-footer > span { flex-basis: 100%; }
   .inventory-tools { align-items: stretch; flex-direction: column; }
   .inventory-tools input { width: 100%; }
+  .image-coverage-heading { align-items: stretch; flex-direction: column; }
+  .image-coverage-heading label { justify-content: space-between; }
   .crm-tools > div { align-items: stretch; flex-direction: column; }
   .crm-tools select { width: 100%; }
   .crm-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
