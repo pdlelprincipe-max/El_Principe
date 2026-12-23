@@ -15,7 +15,7 @@ router.get("/branches", async (_req, res, next) => {
 router.get("/products", async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT p.id, p.sku, p.name, p.description, p.brand, p.category, p.price, p.tag, p.color, p.image_url,
+      `SELECT p.id, p.sku, p.unit, p.name, p.description, p.brand, p.category, p.price, p.tag, p.color, p.image_url,
               p.branch_id, product_branch.name AS branch_name,
               COALESCE(
                 jsonb_object_agg(stock_branch.id, i.quantity ORDER BY stock_branch.id)

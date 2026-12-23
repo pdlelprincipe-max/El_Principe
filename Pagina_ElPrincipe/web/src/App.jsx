@@ -60,13 +60,30 @@ function appendUniqueMessages(current, incoming) {
   return [...current, ...incoming.filter((message) => !known.has(String(message.id)))];
 }
 
+function normalizePickupIdentity(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("es");
+}
+
+function samePickupProduct(left, right) {
+  if (Number(left.price) !== Number(right.price)) return false;
+  if (left.sku && right.sku && left.sku === right.sku) return true;
+  return ["name", "brand", "category", "unit"].every((field) => {
+    const leftValue = normalizePickupIdentity(left[field]);
+    return leftValue && leftValue === normalizePickupIdentity(right[field]);
+  });
+}
+
 function pickupProductForBranch(product, branchId, products) {
-  const branchProduct = product.sku ? products.find((candidate) => (
-    candidate.sku === product.sku
-    && candidate.branch_id === branchId
-  )) : null;
+  const branchProduct = products.find((candidate) => (
+    candidate.branch_id === branchId && samePickupProduct(product, candidate)
+  ));
   if (branchProduct) {
-    return Number(branchProduct.price) === Number(product.price) ? branchProduct : null;
+    return branchProduct;
   }
   return product.branch_id ? null : product;
 }

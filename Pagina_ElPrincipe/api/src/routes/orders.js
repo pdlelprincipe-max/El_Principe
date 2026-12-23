@@ -19,6 +19,25 @@ export class OrderError extends Error {
   }
 }
 
+function normalizePickupIdentity(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("es");
+}
+
+function samePickupProduct(left, right) {
+  if (Number(left.price) !== Number(right.price)) return false;
+  const leftSku = normalizePickupIdentity(left.sku);
+  if (leftSku && leftSku === normalizePickupIdentity(right.sku)) return true;
+  return ["name", "brand", "category", "unit"].every((field) => {
+    const leftValue = normalizePickupIdentity(left[field]);
+    return leftValue && leftValue === normalizePickupIdentity(right[field]);
+  });
+}
+
 export function parseOrder(body) {
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
@@ -77,7 +96,7 @@ export async function createOrderInTransaction(client, order, accountId) {
   const branchIds = branches.map((branch) => branch.id);
   const productIds = order.items.map((item) => item.productId);
   const productResult = await client.query(
-    "SELECT id, name, price, sku, branch_id FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
+    "SELECT id, name, price, sku, unit, brand, category, branch_id FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
     [productIds],
   );
   if (productResult.rowCount !== order.items.length) {
@@ -85,19 +104,27 @@ export async function createOrderInTransaction(client, order, accountId) {
   }
 
   const skus = [...new Set(productResult.rows.map((product) => product.sku).filter(Boolean))];
+  const productNames = [...new Set(productResult.rows.map((product) => normalizePickupIdentity(product.name)))];
   const branchProductResult = await client.query(
-    `SELECT id, name, price, sku, branch_id
+    `SELECT id, name, price, sku, unit, brand, category, branch_id
      FROM products
-     WHERE active = TRUE AND sku = ANY($1::text[]) AND branch_id = ANY($2::text[])
+     WHERE active = TRUE AND branch_id = ANY($1::text[])
+       AND (
+         sku = ANY($2::text[])
+         OR translate(regexp_replace(lower(btrim(name)), '[[:space:]]+', ' ', 'g'), 'áéíóúüñ', 'aeiouun') = ANY($3::text[])
+       )
      ORDER BY id`,
-    [skus, branchIds],
+    [branchIds, skus, productNames],
   );
   const productsById = new Map(
     [...productResult.rows, ...branchProductResult.rows].map((product) => [product.id, product]),
   );
-  const productsBySkuAndBranch = new Map(
-    branchProductResult.rows.map((product) => [`${product.sku}\u0000${product.branch_id}`, product]),
-  );
+  const productsByBranch = new Map();
+  for (const product of branchProductResult.rows) {
+    const branchProducts = productsByBranch.get(product.branch_id) ?? [];
+    branchProducts.push(product);
+    productsByBranch.set(product.branch_id, branchProducts);
+  }
   const inventoryResult = await client.query(
     `SELECT product_id, branch_id, quantity
      FROM inventory
@@ -113,12 +140,10 @@ export async function createOrderInTransaction(client, order, accountId) {
     inventoryByProduct.set(stock.product_id, stockRows);
   }
 
-  const productAtBranch = (product, branch) => {
-    const branchProduct = product.sku
-      ? productsBySkuAndBranch.get(`${product.sku}\u0000${branch.id}`)
-      : null;
-    return branchProduct ?? (product.branch_id ? null : product);
-  };
+  const productAtBranch = (product, branch) => (
+    productsByBranch.get(branch.id)?.find((candidate) => samePickupProduct(product, candidate))
+    ?? (product.branch_id ? null : product)
+  );
 
   const pickupAvailableAtEveryBranch = order.fulfillment === "pickup"
     && branches.length === 4

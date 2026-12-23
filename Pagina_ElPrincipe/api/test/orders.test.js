@@ -20,8 +20,17 @@ function createOrderClient(products, inventory) {
         return { rows: branches };
       }
       if (sql.includes("FROM products") && sql.includes("active = TRUE")) {
-        const rows = sql.includes("sku = ANY")
-          ? products.filter((product) => params[0].includes(product.sku) && params[1].includes(product.branch_id))
+        const rows = sql.includes("branch_id = ANY($1::text[])")
+          ? products.filter((product) => {
+            const name = String(product.name ?? "")
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .trim()
+              .replace(/\s+/g, " ")
+              .toLowerCase();
+            return params[0].includes(product.branch_id)
+              && (params[1].includes(product.sku) || params[2].includes(name));
+          })
           : products.filter((product) => params[0].includes(product.id));
         return { rows, rowCount: rows.length };
       }
@@ -298,4 +307,37 @@ test("matching SKU copies in fewer than four branches centralize the pickup", as
   assert.equal(result.centralized, true);
   assert.equal(result.pickupBranchId, "centro");
   assert.deepEqual(client.state.allocations, [[1, "centro", 2]]);
+});
+
+test("matching branch products by name and attributes allows pickup when their SKUs differ", async () => {
+  const products = branches.map((branch, index) => ({
+    id: `attribute-match-${branch.id}`,
+    name: index % 2 ? "Producto UNICO" : "Producto Único",
+    price: "15.00",
+    sku: `SKU-${branch.id}`,
+    unit: "UND",
+    brand: "Marca",
+    category: "Limpieza",
+    branch_id: branch.id,
+  }));
+  const inventory = products.map((product) => ({
+    productId: product.id,
+    branch_id: product.branch_id,
+    quantity: 5,
+  }));
+  const client = createOrderClient(products, inventory);
+  const order = parseOrder({
+    name: "Ana",
+    phone: "999123456",
+    fulfillment: "pickup",
+    branchId: "sur",
+    items: [{ productId: "attribute-match-centro", quantity: 2 }],
+  });
+
+  const result = await createOrderInTransaction(client, order, "account-1");
+
+  assert.equal(result.centralized, false);
+  assert.equal(result.pickupBranchId, "sur");
+  assert.equal(client.state.items[0][1], "attribute-match-sur");
+  assert.deepEqual(client.state.allocations, [[1, "sur", 2]]);
 });
