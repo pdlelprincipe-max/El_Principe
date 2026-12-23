@@ -11,7 +11,7 @@ const branches = [
 ];
 
 function createOrderClient(products, inventory) {
-  const state = { orderParams: null, allocations: [], deductions: [] };
+  const state = { orderParams: null, items: [], allocations: [], deductions: [] };
   let nextItemId = 1;
   return {
     state,
@@ -19,18 +19,19 @@ function createOrderClient(products, inventory) {
       if (sql === "SELECT id, name FROM branches ORDER BY id") {
         return { rows: branches };
       }
-      if (sql.startsWith("SELECT id, name, price, branch_id FROM products")) {
-        const requestedIds = new Set(params[0]);
-        const rows = products.filter((product) => requestedIds.has(product.id));
+      if (sql.includes("FROM products") && sql.includes("active = TRUE")) {
+        const rows = sql.includes("sku = ANY")
+          ? products.filter((product) => params[0].includes(product.sku) && params[1].includes(product.branch_id))
+          : products.filter((product) => params[0].includes(product.id));
         return { rows, rowCount: rows.length };
       }
-      if (sql.includes("FROM inventory i")) {
-        const [productId, branchIds] = params;
+      if (sql.includes("FROM inventory")) {
+        const [productIds, branchIds] = params;
         return {
           rows: inventory
-            .filter((stock) => stock.productId === productId && branchIds.includes(stock.branch_id))
-            .map(({ branch_id, quantity }) => ({ branch_id, quantity }))
-            .sort((left, right) => left.branch_id.localeCompare(right.branch_id)),
+            .filter((stock) => productIds.includes(stock.productId) && branchIds.includes(stock.branch_id))
+            .map(({ productId, branch_id, quantity }) => ({ product_id: productId, branch_id, quantity }))
+            .sort((left, right) => left.product_id.localeCompare(right.product_id) || left.branch_id.localeCompare(right.branch_id)),
         };
       }
       if (sql.includes("INSERT INTO orders")) {
@@ -38,6 +39,7 @@ function createOrderClient(products, inventory) {
         return { rows: [{ id: "order-1" }] };
       }
       if (sql.startsWith("INSERT INTO order_items")) {
+        state.items.push(params);
         return { rows: [{ id: nextItemId++ }] };
       }
       if (sql.startsWith("UPDATE inventory")) {
@@ -115,7 +117,7 @@ test("orders reject missing pickup branches and invalid quantities", () => {
 });
 
 test("pickup at any selected branch is allowed when all products have stock at all four branches", async () => {
-  const products = [{ id: "multi", name: "Producto compartido", price: "10.00", branch_id: null }];
+  const products = [{ id: "multi", name: "Producto compartido", price: "10.00", sku: "SKU-MULTI", branch_id: null }];
   const inventory = branches.map((branch) => ({ productId: "multi", branch_id: branch.id, quantity: 8 }));
   const client = createOrderClient(products, inventory);
   const order = parseOrder({
@@ -136,7 +138,7 @@ test("pickup at any selected branch is allowed when all products have stock at a
 });
 
 test("pickup centralizes when a branch cannot cover the full requested quantity", async () => {
-  const products = [{ id: "multi", name: "Producto compartido", price: "10.00", branch_id: null }];
+  const products = [{ id: "multi", name: "Producto compartido", price: "10.00", sku: "SKU-MULTI", branch_id: null }];
   const inventory = [
     { productId: "multi", branch_id: "centro", quantity: 3 },
     { productId: "multi", branch_id: "norte", quantity: 1 },
@@ -161,8 +163,8 @@ test("pickup centralizes when a branch cannot cover the full requested quantity"
 
 test("pickup centralizes mixed-branch products and reserves stock from their source branches", async () => {
   const products = [
-    { id: "central-only", name: "Producto Centro", price: "10.00", branch_id: "centro" },
-    { id: "north-only", name: "Producto Norte", price: "12.00", branch_id: "norte" },
+    { id: "central-only", name: "Producto Centro", price: "10.00", sku: "SKU-CENTRO", branch_id: "centro" },
+    { id: "north-only", name: "Producto Norte", price: "12.00", sku: "SKU-NORTE", branch_id: "norte" },
   ];
   const inventory = [
     { productId: "central-only", branch_id: "centro", quantity: 3 },
@@ -193,7 +195,7 @@ test("pickup centralizes mixed-branch products and reserves stock from their sou
 });
 
 test("delivery still allocates inventory across branches without pickup centralization", async () => {
-  const products = [{ id: "multi", name: "Producto compartido", price: "10.00", branch_id: null }];
+  const products = [{ id: "multi", name: "Producto compartido", price: "10.00", sku: "SKU-MULTI", branch_id: null }];
   const inventory = [
     { productId: "multi", branch_id: "centro", quantity: 1 },
     { productId: "multi", branch_id: "norte", quantity: 2 },
@@ -220,7 +222,7 @@ test("delivery still allocates inventory across branches without pickup centrali
 });
 
 test("pickup still rejects an order when total stock across all branches is insufficient", async () => {
-  const products = [{ id: "single", name: "Producto sin stock", price: "10.00", branch_id: "centro" }];
+  const products = [{ id: "single", name: "Producto sin stock", price: "10.00", sku: "SKU-SINGLE", branch_id: "centro" }];
   const client = createOrderClient(products, []);
   const order = parseOrder({
     name: "Ana",
@@ -235,4 +237,65 @@ test("pickup still rejects an order when total stock across all branches is insu
     (error) => error instanceof OrderError && error.status === 409,
   );
   assert.equal(client.state.orderParams, null);
+});
+
+test("the same SKU stocked as a branch-specific product in all four branches is pickable at any branch", async () => {
+  const products = branches.map((branch) => ({
+    id: `same-sku-${branch.id}`,
+    name: "Producto repetido",
+    price: "15.00",
+    sku: "SKU-REPEATED",
+    branch_id: branch.id,
+  }));
+  const inventory = products.map((product) => ({
+    productId: product.id,
+    branch_id: product.branch_id,
+    quantity: 5,
+  }));
+  const client = createOrderClient(products, inventory);
+  const order = parseOrder({
+    name: "Ana",
+    phone: "999123456",
+    fulfillment: "pickup",
+    branchId: "sur",
+    items: [{ productId: "same-sku-centro", quantity: 2 }],
+  });
+
+  const result = await createOrderInTransaction(client, order, "account-1");
+
+  assert.equal(result.centralized, false);
+  assert.equal(result.pickupBranchId, "sur");
+  assert.equal(client.state.items[0][1], "same-sku-sur");
+  assert.deepEqual(client.state.allocations, [[1, "sur", 2]]);
+});
+
+test("matching SKU copies in fewer than four branches centralize the pickup", async () => {
+  const products = branches
+    .filter((branch) => branch.id !== "oeste")
+    .map((branch) => ({
+      id: `partial-sku-${branch.id}`,
+      name: "Producto parcial",
+      price: "15.00",
+      sku: "SKU-PARTIAL",
+      branch_id: branch.id,
+    }));
+  const inventory = products.map((product) => ({
+    productId: product.id,
+    branch_id: product.branch_id,
+    quantity: 5,
+  }));
+  const client = createOrderClient(products, inventory);
+  const order = parseOrder({
+    name: "Ana",
+    phone: "999123456",
+    fulfillment: "pickup",
+    branchId: "norte",
+    items: [{ productId: "partial-sku-centro", quantity: 2 }],
+  });
+
+  const result = await createOrderInTransaction(client, order, "account-1");
+
+  assert.equal(result.centralized, true);
+  assert.equal(result.pickupBranchId, "centro");
+  assert.deepEqual(client.state.allocations, [[1, "centro", 2]]);
 });

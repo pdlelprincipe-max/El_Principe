@@ -77,44 +77,66 @@ export async function createOrderInTransaction(client, order, accountId) {
   const branchIds = branches.map((branch) => branch.id);
   const productIds = order.items.map((item) => item.productId);
   const productResult = await client.query(
-    "SELECT id, name, price, branch_id FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
+    "SELECT id, name, price, sku, branch_id FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
     [productIds],
   );
   if (productResult.rowCount !== order.items.length) {
     throw new OrderError("Uno o más productos ya no están disponibles.");
   }
-  const productsById = new Map(productResult.rows.map((product) => [product.id, product]));
-  const prices = new Map(productResult.rows.map((product) => [product.id, Number(product.price)]));
-  const total = order.items.reduce((sum, item) => sum + prices.get(item.productId) * item.quantity, 0);
 
+  const skus = [...new Set(productResult.rows.map((product) => product.sku).filter(Boolean))];
+  const branchProductResult = await client.query(
+    `SELECT id, name, price, sku, branch_id
+     FROM products
+     WHERE active = TRUE AND sku = ANY($1::text[]) AND branch_id = ANY($2::text[])
+     ORDER BY id`,
+    [skus, branchIds],
+  );
+  const productsById = new Map(
+    [...productResult.rows, ...branchProductResult.rows].map((product) => [product.id, product]),
+  );
+  const productsBySkuAndBranch = new Map(
+    branchProductResult.rows.map((product) => [`${product.sku}\u0000${product.branch_id}`, product]),
+  );
+  const inventoryResult = await client.query(
+    `SELECT product_id, branch_id, quantity
+     FROM inventory
+     WHERE product_id = ANY($1::text[]) AND branch_id = ANY($2::text[])
+     ORDER BY product_id, branch_id
+     FOR UPDATE`,
+    [[...productsById.keys()], branchIds],
+  );
   const inventoryByProduct = new Map();
-  for (const item of order.items) {
-    const stockResult = await client.query(
-      `SELECT i.branch_id, i.quantity
-       FROM inventory i
-       WHERE i.product_id = $1 AND i.branch_id = ANY($2::text[])
-       ORDER BY i.branch_id
-       FOR UPDATE`,
-      [item.productId, branchIds],
-    );
-    const totalStock = stockResult.rows.reduce((sum, row) => sum + row.quantity, 0);
-    if (totalStock < item.quantity) {
-      const product = productsById.get(item.productId);
-      throw new OrderError(`No hay stock suficiente de ${product.name} para este pedido.`, 409);
-    }
-    inventoryByProduct.set(item.productId, stockResult.rows);
+  for (const stock of inventoryResult.rows) {
+    const stockRows = inventoryByProduct.get(stock.product_id) ?? [];
+    stockRows.push(stock);
+    inventoryByProduct.set(stock.product_id, stockRows);
   }
+
+  const productAtBranch = (product, branch) => {
+    const branchProduct = product.sku
+      ? productsBySkuAndBranch.get(`${product.sku}\u0000${branch.id}`)
+      : null;
+    return branchProduct ?? (product.branch_id ? null : product);
+  };
 
   const pickupAvailableAtEveryBranch = order.fulfillment === "pickup"
     && branches.length === 4
-    && order.items.every((item) => {
-      const product = productsById.get(item.productId);
-      const stockByBranch = new Map(
-        inventoryByProduct.get(item.productId).map((stock) => [stock.branch_id, stock.quantity]),
-      );
-      return branches.every((branch) => (
-        (!product.branch_id || product.branch_id === branch.id)
-        && (stockByBranch.get(branch.id) ?? 0) >= item.quantity
+    && branches.every((branch) => {
+      const quantitiesByProduct = new Map();
+      for (const item of order.items) {
+        const sourceProduct = productsById.get(item.productId);
+        const branchProduct = productAtBranch(sourceProduct, branch);
+        if (!branchProduct || Number(branchProduct.price) !== Number(sourceProduct.price)) return false;
+        quantitiesByProduct.set(
+          branchProduct.id,
+          (quantitiesByProduct.get(branchProduct.id) ?? 0) + item.quantity,
+        );
+      }
+      return [...quantitiesByProduct.entries()].every(([productId, quantity]) => (
+        (inventoryByProduct.get(productId) ?? []).some((stock) => (
+          stock.branch_id === branch.id && stock.quantity >= quantity
+        ))
       ));
     });
 
@@ -137,6 +159,34 @@ export async function createOrderInTransaction(client, order, accountId) {
   const allocationBranchIds = order.fulfillment === "delivery" || centralized
     ? branchIds
     : [pickupBranch.id];
+  const fulfillmentItemsByProduct = new Map();
+  for (const item of order.items) {
+    const sourceProduct = productsById.get(item.productId);
+    const product = order.fulfillment === "pickup" && pickupAvailableAtEveryBranch
+      ? productAtBranch(sourceProduct, pickupBranch)
+      : sourceProduct;
+    const existing = fulfillmentItemsByProduct.get(product.id);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      fulfillmentItemsByProduct.set(product.id, { product, quantity: item.quantity });
+    }
+  }
+  const fulfillmentItems = [...fulfillmentItemsByProduct.values()];
+  const stockRowsByProduct = new Map();
+  for (const item of fulfillmentItems) {
+    const stockRows = (inventoryByProduct.get(item.product.id) ?? [])
+      .filter((stock) => allocationBranchIds.includes(stock.branch_id));
+    const totalStock = stockRows.reduce((sum, stock) => sum + stock.quantity, 0);
+    if (totalStock < item.quantity) {
+      throw new OrderError(`No hay stock suficiente de ${item.product.name} para este pedido.`, 409);
+    }
+    stockRowsByProduct.set(item.product.id, stockRows);
+  }
+  const total = fulfillmentItems.reduce(
+    (sum, item) => sum + Number(item.product.price) * item.quantity,
+    0,
+  );
 
   const orderResult = await client.query(
     `INSERT INTO orders (account_id, customer_name, customer_phone, fulfillment, pickup_branch_id,
@@ -157,21 +207,20 @@ export async function createOrderInTransaction(client, order, accountId) {
   );
   const orderId = orderResult.rows[0].id;
 
-  for (const item of order.items) {
+  for (const item of fulfillmentItems) {
     const itemResult = await client.query(
       "INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-      [orderId, item.productId, productsById.get(item.productId).name, item.quantity, prices.get(item.productId)],
+      [orderId, item.product.id, item.product.name, item.quantity, Number(item.product.price)],
     );
     let remaining = item.quantity;
-    const stockRows = inventoryByProduct.get(item.productId)
-      .filter((stock) => allocationBranchIds.includes(stock.branch_id));
+    const stockRows = stockRowsByProduct.get(item.product.id);
     for (const stock of stockRows) {
       if (remaining === 0) break;
       const allocated = Math.min(remaining, stock.quantity);
       if (allocated === 0) continue;
       await client.query(
         "UPDATE inventory SET quantity = quantity - $1, updated_at = NOW() WHERE product_id = $2 AND branch_id = $3",
-        [allocated, item.productId, stock.branch_id],
+        [allocated, item.product.id, stock.branch_id],
       );
       await client.query(
         "INSERT INTO order_allocations (order_item_id, branch_id, quantity) VALUES ($1, $2, $3)",

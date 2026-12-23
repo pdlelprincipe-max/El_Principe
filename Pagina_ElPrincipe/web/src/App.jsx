@@ -60,6 +60,33 @@ function appendUniqueMessages(current, incoming) {
   return [...current, ...incoming.filter((message) => !known.has(String(message.id)))];
 }
 
+function pickupProductForBranch(product, branchId, products) {
+  const branchProduct = product.sku ? products.find((candidate) => (
+    candidate.sku === product.sku
+    && candidate.branch_id === branchId
+  )) : null;
+  if (branchProduct) {
+    return Number(branchProduct.price) === Number(product.price) ? branchProduct : null;
+  }
+  return product.branch_id ? null : product;
+}
+
+function cartHasPickupStockAtBranch(cartItems, branch, products) {
+  const quantitiesByProduct = new Map();
+  for (const { product, quantity } of cartItems) {
+    const branchProduct = pickupProductForBranch(product, branch.id, products);
+    if (!branchProduct) return false;
+    quantitiesByProduct.set(
+      branchProduct.id,
+      (quantitiesByProduct.get(branchProduct.id) ?? 0) + quantity,
+    );
+  }
+  return [...quantitiesByProduct.entries()].every(([productId, quantity]) => {
+    const product = products.find((item) => item.id === productId);
+    return product && Number(product.stock_by_branch?.[branch.id] || 0) >= quantity;
+  });
+}
+
 function App() {
   const [products, setProducts] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -315,10 +342,7 @@ function App() {
   const cartTotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const pickupAvailableAtEveryBranch = cartItems.length > 0
     && branches.length === 4
-    && cartItems.every(({ product, quantity }) => branches.every((branch) => (
-      (!product.branch_id || product.branch_id === branch.id)
-      && Number(product.stock_by_branch?.[branch.id] || 0) >= quantity
-    )));
+    && branches.every((branch) => cartHasPickupStockAtBranch(cartItems, branch, products));
   const pickupNeedsCentralization = cartItems.length > 0 && !pickupAvailableAtEveryBranch;
   const centralBranch = branches.find((branch) => branch.id === "centro");
   const effectivePickupBranchId = pickupAvailableAtEveryBranch
