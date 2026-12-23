@@ -313,6 +313,17 @@ function App() {
   );
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const cartTotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const pickupAvailableAtEveryBranch = cartItems.length > 0
+    && branches.length === 4
+    && cartItems.every(({ product, quantity }) => branches.every((branch) => (
+      (!product.branch_id || product.branch_id === branch.id)
+      && Number(product.stock_by_branch?.[branch.id] || 0) >= quantity
+    )));
+  const pickupNeedsCentralization = cartItems.length > 0 && !pickupAvailableAtEveryBranch;
+  const centralBranch = branches.find((branch) => branch.id === "centro");
+  const effectivePickupBranchId = pickupAvailableAtEveryBranch
+    ? checkout.branchId
+    : centralBranch?.id ?? "centro";
   const selectedProduct = products.find((product) => product.id === selectedProductId) ?? null;
   const selectedProductStock = selectedProduct ? availableStock(selectedProduct) : 0;
   const activeStaffConversation = staffConversations.find((conversation) => conversation.id === activeConversationId) ?? null;
@@ -746,15 +757,11 @@ function App() {
     }
     setBusy(true);
     try {
-      if (checkout.fulfillment === "pickup" && cartItems.some(({ product }) =>
-        product.branch_id && product.branch_id !== checkout.branchId,
-      )) {
-        throw new Error("Algunos productos pertenecen a otra sede. Selecciona la sede indicada en el catálogo o cambia a delivery.");
-      }
       const result = await api("/orders", {
         method: "POST",
         body: JSON.stringify({
           ...checkout,
+          branchId: checkout.fulfillment === "pickup" ? effectivePickupBranchId : checkout.branchId,
           items: cartItems.map(({ product, quantity }) => ({ productId: product.id, quantity })),
         }),
       });
@@ -763,7 +770,10 @@ function App() {
       setCheckoutOpen(false);
       setCartOpen(false);
       await refreshCatalog();
-      setNotice(`¡Pedido recibido! Número de pedido: ${result.orderId.slice(0, 8).toUpperCase()}.`);
+      const orderNotice = `¡Pedido recibido! Número de pedido: ${result.orderId.slice(0, 8).toUpperCase()}.`;
+      setNotice(result.centralized
+        ? `${orderNotice} Se centralizó en ${result.pickupBranchName} (sede central); el personal coordinará la disponibilidad y el recojo.`
+        : orderNotice);
     } catch (error) {
       setNotice(error.message);
       await refreshCatalog();
@@ -1085,7 +1095,29 @@ function App() {
           </div>
         </> : <div className="empty-cart"><span>🛒</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button className="button primary" onClick={() => setCartOpen(false)}>Ver productos</button></div>}</aside></div>}
 
-      {checkoutOpen && <div className="overlay modal-overlay"><form className="modal checkout-modal" onSubmit={submitOrder}><button type="button" className="close-button modal-x" onClick={() => setCheckoutOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">UN ÚLTIMO PASO</span><h2>Prepara tu pedido<span>.</span></h2><p>Déjanos tus datos y te contactaremos para coordinarlo.</p><label>Tu nombre<input required minLength="2" maxLength="70" value={checkout.name} onChange={(event) => setCheckout({ ...checkout, name: event.target.value })} autoComplete="name" /></label><label>Teléfono de contacto<input required minLength="7" maxLength="24" type="tel" value={checkout.phone} onChange={(event) => setCheckout({ ...checkout, phone: event.target.value })} autoComplete="tel" /></label><label>Forma de entrega<select value={checkout.fulfillment} onChange={(event) => setCheckout({ ...checkout, fulfillment: event.target.value })}><option value="pickup">Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select></label>{checkout.fulfillment === "pickup" ? <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <><label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label><label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label><label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label><small>La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small></>}<div className="order-total"><span>Total estimado</span><strong>{money.format(cartTotal)}</strong></div><button className="button primary full-width" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitud de pedido →"}</button><small>Este prototipo no procesa pagos.</small></form></div>}
+      {checkoutOpen && <div className="overlay modal-overlay">
+        <form className="modal checkout-modal" onSubmit={submitOrder}>
+          <button type="button" className="close-button modal-x" onClick={() => setCheckoutOpen(false)} aria-label="Cerrar">×</button>
+          <span className="eyebrow">UN ÚLTIMO PASO</span>
+          <h2>Prepara tu pedido<span>.</span></h2>
+          <p>Déjanos tus datos y te contactaremos para coordinarlo.</p>
+          <label>Tu nombre<input required minLength="2" maxLength="70" value={checkout.name} onChange={(event) => setCheckout({ ...checkout, name: event.target.value })} autoComplete="name" /></label>
+          <label>Teléfono de contacto<input required minLength="7" maxLength="24" type="tel" value={checkout.phone} onChange={(event) => setCheckout({ ...checkout, phone: event.target.value })} autoComplete="tel" /></label>
+          <label>Forma de entrega<select value={checkout.fulfillment} onChange={(event) => setCheckout({ ...checkout, fulfillment: event.target.value })}><option value="pickup">Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select></label>
+          {checkout.fulfillment === "pickup" ? pickupNeedsCentralization ? <>
+            <label>Sede asignada para recojo<select value={effectivePickupBranchId} disabled><option value={effectivePickupBranchId}>{centralBranch?.name ?? "Centro"} (sede central)</option></select></label>
+            <p className="pickup-centralization-note" role="status">El carrito tiene disponibilidad distinta por sede. El pedido se asignará a {centralBranch?.name ?? "Centro"} (sede central); el encargado coordinará la consolidación o se comunicará contigo.</p>
+          </> : <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <>
+            <label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label>
+            <label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label>
+            <label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label>
+            <small>La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small>
+          </>}
+          <div className="order-total"><span>Total estimado</span><strong>{money.format(cartTotal)}</strong></div>
+          <button className="button primary full-width" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitud de pedido →"}</button>
+          <small>Este prototipo no procesa pagos.</small>
+        </form>
+      </div>}
       {accountSettingsOpen && account && <div className="overlay modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setAccountSettingsOpen(false); }}><section className="modal account-settings-modal" role="dialog" aria-modal="true" aria-labelledby="account-settings-title"><button type="button" className="close-button modal-x" onClick={() => setAccountSettingsOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">CONFIGURACIÓN DE CUENTA</span><h2 id="account-settings-title">Mi cuenta<span>.</span></h2><p>{account.name}<br />{account.email}</p><div className="google-link-status"><strong>Cuenta de Google</strong><span className={`product-status ${account.googleLinked ? "enabled" : "disabled"}`}>{account.googleLinked ? "Vinculada" : "No vinculada"}</span></div>{!account.googleLinked && <a className="button primary full-width google-link-button" href="/api/auth/google/link">Vincular con Google</a>}<small>La cuenta de Google se vincula únicamente a esta cuenta después de verificar tu sesión. No se combinan cuentas por coincidencia de correo.</small></section></div>}
       {authOpen && <div className="overlay modal-overlay"><form className="modal auth-modal" onSubmit={submitAuth}><button type="button" className="close-button modal-x" onClick={() => { setAuthOpen(false); setCheckoutAfterAuth(false); }} aria-label="Cerrar">×</button><span className="eyebrow">{authMode === "customer" ? "TU CUENTA" : "ACCESO DE PERSONAL"}</span><h2>{authMode === "customer" ? customerAuthAction === "register" ? "Crear cuenta" : "Bienvenido de nuevo" : "Iniciar sesión"}<span>.</span></h2><p>{authMode === "customer" ? "Regístrate o inicia sesión con una cuenta de cliente para realizar tu pedido." : "El personal de tienda debe iniciar sesión para gestionar inventario."}</p>{authMode === "customer" && customerAuthAction === "register" && <label>Nombre<input required minLength="2" maxLength="70" value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" /></label>}<label>Correo electrónico<input required type="email" maxLength="254" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" /></label><label>Contraseña<input required type="password" minLength="12" maxLength="72" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "customer" && customerAuthAction === "register" ? "new-password" : "current-password"} /><small>Usa al menos 12 caracteres.</small></label><button className="button primary full-width" disabled={busy}>{busy ? "Un momento…" : authMode === "customer" && customerAuthAction === "register" ? "Crear cuenta" : "Entrar"}</button>{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => { setCustomerAuthAction((current) => current === "register" ? "login" : "register"); setAuthPassword(""); }}>{customerAuthAction === "register" ? "¿Ya tienes cuenta? Inicia sesión" : "¿Aún no tienes cuenta? Regístrate"}</button>}{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => openAuth("employee")}>¿Eres parte del personal? Inicia sesión</button>}</form></div>}
 

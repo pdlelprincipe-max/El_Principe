@@ -51,7 +51,7 @@ La aplicación de Vite estará en `http://localhost:5173` y enviará `/api` a Ex
 - La pestaña de productos incluye el filtro **Sin imagen**, desde donde el personal puede publicar u ocultar estos productos individualmente.
 - Imágenes de producto JPG, PNG o WebP de hasta 5 MB, alojadas en Cloudinary.
 - Chatbot guiado por botones para consultar productos y sedes, agregar productos al carrito y derivar solicitudes al personal. El historial persiste y el equipo puede responder desde administración; no usa servicios de IA externos ni requiere escribir mensajes.
-- Los pedidos de recojo descuentan existencias de la sede elegida; los de delivery descuentan stock de las sedes asociadas a cada producto.
+- Si todos los productos tienen stock suficiente en las cuatro sedes y son compartidos, el cliente puede elegir dónde recoger y el pedido reserva stock en esa sede. Si la disponibilidad varía por sede, el pedido se asigna a Centro y reserva unidades de las sedes de origen para que el personal coordine la consolidación. El pedido se rechaza solo si la cantidad solicitada no está disponible sumando el stock de todas las sedes. Los pedidos de delivery mantienen la asignación de stock por sede.
 
 Antes de publicar en producción, configura secretos robustos, TLS y el dominio definitivo. La cuenta inicial de personal se crea solo si `ADMIN_EMAIL` y `ADMIN_PASSWORD` están configurados.
 Cuando TLS esté habilitado, establece también `COOKIE_SECURE=true` para proteger la cookie de sesión.

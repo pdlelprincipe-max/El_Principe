@@ -71,14 +71,13 @@ export async function createOrderInTransaction(client, order, accountId) {
   if (!accountId) {
     throw new OrderError("Regístrate o inicia sesión con una cuenta de cliente para realizar un pedido.", 401);
   }
-  if (order.fulfillment === "pickup") {
-    const branchResult = await client.query("SELECT id FROM branches WHERE id = $1", [order.branchId]);
-    if (!branchResult.rowCount) throw new OrderError("La sede seleccionada no existe.");
-  }
 
+  const branchResult = await client.query("SELECT id, name FROM branches ORDER BY id");
+  const branches = branchResult.rows;
+  const branchIds = branches.map((branch) => branch.id);
   const productIds = order.items.map((item) => item.productId);
   const productResult = await client.query(
-    "SELECT id, name, price FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
+    "SELECT id, name, price, branch_id FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
     [productIds],
   );
   if (productResult.rowCount !== order.items.length) {
@@ -87,6 +86,57 @@ export async function createOrderInTransaction(client, order, accountId) {
   const productsById = new Map(productResult.rows.map((product) => [product.id, product]));
   const prices = new Map(productResult.rows.map((product) => [product.id, Number(product.price)]));
   const total = order.items.reduce((sum, item) => sum + prices.get(item.productId) * item.quantity, 0);
+
+  const inventoryByProduct = new Map();
+  for (const item of order.items) {
+    const stockResult = await client.query(
+      `SELECT i.branch_id, i.quantity
+       FROM inventory i
+       WHERE i.product_id = $1 AND i.branch_id = ANY($2::text[])
+       ORDER BY i.branch_id
+       FOR UPDATE`,
+      [item.productId, branchIds],
+    );
+    const totalStock = stockResult.rows.reduce((sum, row) => sum + row.quantity, 0);
+    if (totalStock < item.quantity) {
+      const product = productsById.get(item.productId);
+      throw new OrderError(`No hay stock suficiente de ${product.name} para este pedido.`, 409);
+    }
+    inventoryByProduct.set(item.productId, stockResult.rows);
+  }
+
+  const pickupAvailableAtEveryBranch = order.fulfillment === "pickup"
+    && branches.length === 4
+    && order.items.every((item) => {
+      const product = productsById.get(item.productId);
+      const stockByBranch = new Map(
+        inventoryByProduct.get(item.productId).map((stock) => [stock.branch_id, stock.quantity]),
+      );
+      return branches.every((branch) => (
+        (!product.branch_id || product.branch_id === branch.id)
+        && (stockByBranch.get(branch.id) ?? 0) >= item.quantity
+      ));
+    });
+
+  let pickupBranch = null;
+  let centralized = false;
+  if (order.fulfillment === "pickup") {
+    pickupBranch = branches.find((branch) => branch.id === (
+      pickupAvailableAtEveryBranch ? order.branchId : "centro"
+    ));
+    if (!pickupBranch) {
+      throw new OrderError(
+        pickupAvailableAtEveryBranch
+          ? "La sede seleccionada no existe."
+          : "No se encontró la sede central para asignar el pedido.",
+        pickupAvailableAtEveryBranch ? 400 : 503,
+      );
+    }
+    centralized = !pickupAvailableAtEveryBranch;
+  }
+  const allocationBranchIds = order.fulfillment === "delivery" || centralized
+    ? branchIds
+    : [pickupBranch.id];
 
   const orderResult = await client.query(
     `INSERT INTO orders (account_id, customer_name, customer_phone, fulfillment, pickup_branch_id,
@@ -98,7 +148,7 @@ export async function createOrderInTransaction(client, order, accountId) {
       order.name,
       order.phone,
       order.fulfillment,
-      order.fulfillment === "pickup" ? order.branchId : null,
+      pickupBranch?.id ?? null,
       order.fulfillment === "delivery" ? order.address : null,
       order.fulfillment === "delivery" ? order.district : null,
       order.fulfillment === "delivery" ? order.reference : null,
@@ -106,31 +156,16 @@ export async function createOrderInTransaction(client, order, accountId) {
     ],
   );
   const orderId = orderResult.rows[0].id;
-  const allocationBranches = order.fulfillment === "pickup"
-    ? [order.branchId]
-    : (await client.query("SELECT id FROM branches ORDER BY id")).rows.map((branch) => branch.id);
 
   for (const item of order.items) {
-    const stockResult = await client.query(
-      `SELECT i.branch_id, i.quantity
-       FROM inventory i
-       WHERE i.product_id = $1 AND i.branch_id = ANY($2::text[])
-       ORDER BY i.branch_id
-       FOR UPDATE`,
-      [item.productId, allocationBranches],
-    );
-    const totalStock = stockResult.rows.reduce((sum, row) => sum + row.quantity, 0);
-    if (totalStock < item.quantity) {
-      const product = productResult.rows.find((row) => row.id === item.productId);
-      throw new OrderError(`No hay stock suficiente de ${product.name} para este pedido.`, 409);
-    }
-
     const itemResult = await client.query(
       "INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price) VALUES ($1, $2, $3, $4, $5) RETURNING id",
       [orderId, item.productId, productsById.get(item.productId).name, item.quantity, prices.get(item.productId)],
     );
     let remaining = item.quantity;
-    for (const stock of stockResult.rows) {
+    const stockRows = inventoryByProduct.get(item.productId)
+      .filter((stock) => allocationBranchIds.includes(stock.branch_id));
+    for (const stock of stockRows) {
       if (remaining === 0) break;
       const allocated = Math.min(remaining, stock.quantity);
       if (allocated === 0) continue;
@@ -146,7 +181,13 @@ export async function createOrderInTransaction(client, order, accountId) {
     }
   }
 
-  return { orderId, total };
+  return {
+    orderId,
+    total,
+    pickupBranchId: pickupBranch?.id ?? null,
+    pickupBranchName: pickupBranch?.name ?? null,
+    centralized,
+  };
 }
 
 router.post("/", requireCustomer, orderLimiter, async (req, res, next) => {
@@ -161,13 +202,13 @@ router.post("/", requireCustomer, orderLimiter, async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { orderId, total } = await createOrderInTransaction(
+    const result = await createOrderInTransaction(
       client,
       order,
       req.session.account?.role === "customer" ? req.session.account.id : null,
     );
     await client.query("COMMIT");
-    return res.status(201).json({ orderId, total });
+    return res.status(201).json(result);
   } catch (error) {
     await client.query("ROLLBACK");
     if (error instanceof OrderError) return res.status(error.status).json({ error: error.message });
