@@ -79,6 +79,9 @@ function samePickupProduct(left, right) {
 }
 
 function pickupProductForBranch(product, branchId, products) {
+  if (product.branch_id === branchId) {
+    return product;
+  }
   const branchProduct = products.find((candidate) => (
     candidate.branch_id === branchId && samePickupProduct(product, candidate)
   ));

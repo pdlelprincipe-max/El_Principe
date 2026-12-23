@@ -140,10 +140,11 @@ export async function createOrderInTransaction(client, order, accountId) {
     inventoryByProduct.set(stock.product_id, stockRows);
   }
 
-  const productAtBranch = (product, branch) => (
-    productsByBranch.get(branch.id)?.find((candidate) => samePickupProduct(product, candidate))
-    ?? (product.branch_id ? null : product)
-  );
+  const productAtBranch = (product, branch) => {
+    if (product.branch_id === branch.id) return product;
+    return productsByBranch.get(branch.id)?.find((candidate) => samePickupProduct(product, candidate))
+      ?? (product.branch_id ? null : product);
+  };
 
   const pickupBranches = order.fulfillment === "pickup"
     ? branches.filter((branch) => {

@@ -317,6 +317,35 @@ test("matching SKU copies in two or three branches allow pickup at any stocked c
   }
 });
 
+test("a branch-owned product with incomplete identity fields remains available at its own branch", async () => {
+  const products = [{
+    id: "incomplete-product",
+    name: "Producto con stock",
+    price: "15.00",
+    sku: "",
+    unit: "",
+    brand: "",
+    category: "",
+    branch_id: "sur",
+  }];
+  const inventory = [{ productId: "incomplete-product", branch_id: "sur", quantity: 3 }];
+  const client = createOrderClient(products, inventory);
+  const order = parseOrder({
+    name: "Ana",
+    phone: "999123456",
+    fulfillment: "pickup",
+    branchId: "sur",
+    items: [{ productId: "incomplete-product", quantity: 1 }],
+  });
+
+  const result = await createOrderInTransaction(client, order, "account-1");
+
+  assert.equal(result.centralized, false);
+  assert.equal(result.pickupBranchId, "sur");
+  assert.equal(client.state.items[0][1], "incomplete-product");
+  assert.deepEqual(client.state.allocations, [[1, "sur", 1]]);
+});
+
 test("pickup allows a shared branch that can fulfill every product in the cart", async () => {
   const products = [
     ...["centro", "norte"].map((branchId) => ({
