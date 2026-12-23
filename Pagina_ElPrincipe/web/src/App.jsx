@@ -925,7 +925,7 @@ function App() {
                     </form>
                   </> : <div className="empty-results">Selecciona una conversación para ver los mensajes.</div>}
                 </section>
-              </div>
+              </div>0
             </> : staffTab === "orders" ? <>
               <div className="staff-heading"><div><span className="eyebrow">RELACIÓN CON CLIENTES</span><h1>Pedidos de clientes<span>.</span></h1><p>Consulta los productos solicitados, datos de contacto y estado de cada pedido.</p></div><button className="save-button" onClick={loadStaffOrders}>Actualizar pedidos</button></div>
               <div className="crm-summary">
@@ -1020,8 +1020,7 @@ function App() {
               <label>Imagen (JPG, PNG o WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProductImageFile(event.target.files?.[0] ?? null)} /></label>
               {productImagePreview && <div className="image-preview"><img src={productImagePreview} alt={`Vista previa de ${productForm.name || "la imagen seleccionada"}`} /><small>Vista previa: {productImageFile.name}</small></div>}
               <div className="product-form-actions"><button type="button" className="text-button" onClick={() => setProductFormOpen(false)}>Cancelar</button><button className="button primary" disabled={busy}>{busy ? "Guardando…" : editingProductId ? "Guardar cambios" : "Crear producto"}</button></div>
-            </form></div>}
-          </> : <div className="staff-locked"><span>♛</span><h1>Acceso para el personal</h1><p>Inicia sesión para consultar y actualizar el inventario de las sedes.</p><button className="button primary" onClick={() => openAuth("employee")}>Iniciar sesión de personal</button></div>}
+            </form></div>}´+          </> : <div className="staff-locked"><span>♛</span><h1>Acceso para el personal</h1><p>Inicia sesión para consultar y actualizar el inventario de las sedes.</p><button className="button primary" onClick={() => openAuth("employee")}>Iniciar sesión de personal</button></div>}
         </main>
       )}
 
@@ -1046,7 +1045,45 @@ function App() {
       </div>}
 
       {cartOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}><aside className="side-panel cart-panel" aria-label="Tu carrito"><div className="panel-heading"><div><span className="eyebrow">TU COMPRA</span><h2>Mi carrito ({cartCount})</h2></div><button className="close-button" onClick={() => setCartOpen(false)} aria-label="Cerrar carrito">×</button></div>
-        {cartItems.length ? <><div className="cart-lines">{cartItems.map(({ product, quantity }) => <article className="cart-line" key={product.id}><div className="cart-product-icon">✧</div><div className="cart-line-info"><strong>{product.name}</strong><small>{money.format(product.price)} · {product.stockTotal} disponibles</small><div className="quantity-control"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar una unidad de ${product.name}`}>−</button><span>{quantity}</span><button onClick={() => changeQuantity(product.id, 1)} disabled={quantity >= product.stockTotal} aria-label={`Agregar una unidad de ${product.name}`}>+</button></div></div><strong>{money.format(product.price * quantity)}</strong></article>)}</div><div className="cart-summary"><div><span>Subtotal</span><strong>{money.format(cartTotal)}</strong></div><p>El costo del delivery se confirma al coordinar el pedido.</p><button className="button primary full-width" onClick={continueToCheckout}>Continuar con mi pedido →</button>{account?.role !== "customer" && <small>Necesitas registrarte o iniciar sesión para continuar.</small>}</div></> : <div className="empty-cart"><span>🛒</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button className="button primary" onClick={() => setCartOpen(false)}>Ver productos</button></div>}</aside></div>}
+        {cartItems.length ? <>
+          <div className="cart-lines">
+            <table className="cart-table">
+              <thead>
+                <tr>
+                  <th scope="col">Producto</th>
+                  <th scope="col">Precio unitario</th>
+                  <th scope="col">Cantidad</th>
+                  <th scope="col">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cartItems.map(({ product, quantity }) => (
+                  <tr key={product.id}>
+                    <td>
+                      <strong className="cart-product-name">{product.name}</strong>
+                      <small className="cart-product-stock">{product.stockTotal} disponibles</small>
+                    </td>
+                    <td>{money.format(product.price)}</td>
+                    <td>
+                      <div className="quantity-control">
+                        <button type="button" onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar una unidad de ${product.name}`}>−</button>
+                        <span>{quantity}</span>
+                        <button type="button" onClick={() => changeQuantity(product.id, 1)} disabled={quantity >= product.stockTotal} aria-label={`Agregar una unidad de ${product.name}`}>+</button>
+                      </div>
+                    </td>
+                    <td className="cart-line-amount">{money.format(product.price * quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="cart-summary">
+            <div><span>Total de productos</span><strong>{money.format(cartTotal)}</strong></div>
+            <p>El costo del delivery se confirma al coordinar el pedido.</p>
+            <button className="button primary full-width" onClick={continueToCheckout}>Continuar con mi pedido →</button>
+            {account?.role !== "customer" && <small>Necesitas registrarte o iniciar sesión para continuar.</small>}
+          </div>
+        </> : <div className="empty-cart"><span>🛒</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button className="button primary" onClick={() => setCartOpen(false)}>Ver productos</button></div>}</aside></div>}
 
       {checkoutOpen && <div className="overlay modal-overlay"><form className="modal checkout-modal" onSubmit={submitOrder}><button type="button" className="close-button modal-x" onClick={() => setCheckoutOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">UN ÚLTIMO PASO</span><h2>Prepara tu pedido<span>.</span></h2><p>Déjanos tus datos y te contactaremos para coordinarlo.</p><label>Tu nombre<input required minLength="2" maxLength="70" value={checkout.name} onChange={(event) => setCheckout({ ...checkout, name: event.target.value })} autoComplete="name" /></label><label>Teléfono de contacto<input required minLength="7" maxLength="24" type="tel" value={checkout.phone} onChange={(event) => setCheckout({ ...checkout, phone: event.target.value })} autoComplete="tel" /></label><label>Forma de entrega<select value={checkout.fulfillment} onChange={(event) => setCheckout({ ...checkout, fulfillment: event.target.value })}><option value="pickup">Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select></label>{checkout.fulfillment === "pickup" ? <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <><label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label><label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label><label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label><small>La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small></>}<div className="order-total"><span>Total estimado</span><strong>{money.format(cartTotal)}</strong></div><button className="button primary full-width" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitud de pedido →"}</button><small>Este prototipo no procesa pagos.</small></form></div>}
       {accountSettingsOpen && account && <div className="overlay modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setAccountSettingsOpen(false); }}><section className="modal account-settings-modal" role="dialog" aria-modal="true" aria-labelledby="account-settings-title"><button type="button" className="close-button modal-x" onClick={() => setAccountSettingsOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">CONFIGURACIÓN DE CUENTA</span><h2 id="account-settings-title">Mi cuenta<span>.</span></h2><p>{account.name}<br />{account.email}</p><div className="google-link-status"><strong>Cuenta de Google</strong><span className={`product-status ${account.googleLinked ? "enabled" : "disabled"}`}>{account.googleLinked ? "Vinculada" : "No vinculada"}</span></div>{!account.googleLinked && <a className="button primary full-width google-link-button" href="/api/auth/google/link">Vincular con Google</a>}<small>La cuenta de Google se vincula únicamente a esta cuenta después de verificar tu sesión. No se combinan cuentas por coincidencia de correo.</small></section></div>}
