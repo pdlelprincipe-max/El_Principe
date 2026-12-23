@@ -145,9 +145,8 @@ export async function createOrderInTransaction(client, order, accountId) {
     ?? (product.branch_id ? null : product)
   );
 
-  const pickupAvailableAtEveryBranch = order.fulfillment === "pickup"
-    && branches.length === 4
-    && branches.every((branch) => {
+  const pickupBranches = order.fulfillment === "pickup"
+    ? branches.filter((branch) => {
       const quantitiesByProduct = new Map();
       for (const item of order.items) {
         const sourceProduct = productsById.get(item.productId);
@@ -163,23 +162,23 @@ export async function createOrderInTransaction(client, order, accountId) {
           stock.branch_id === branch.id && stock.quantity >= quantity
         ))
       ));
-    });
+    })
+    : [];
 
   let pickupBranch = null;
-  let centralized = false;
+  const centralized = order.fulfillment === "pickup" && pickupBranches.length === 0;
   if (order.fulfillment === "pickup") {
-    pickupBranch = branches.find((branch) => branch.id === (
-      pickupAvailableAtEveryBranch ? order.branchId : "centro"
-    ));
+    pickupBranch = centralized
+      ? branches.find((branch) => branch.id === "centro")
+      : pickupBranches.find((branch) => branch.id === order.branchId);
     if (!pickupBranch) {
       throw new OrderError(
-        pickupAvailableAtEveryBranch
-          ? "La sede seleccionada no existe."
-          : "No se encontró la sede central para asignar el pedido.",
-        pickupAvailableAtEveryBranch ? 400 : 503,
+        centralized
+          ? "No se encontró la sede central para asignar el pedido."
+          : "La sede seleccionada no puede cubrir todos los productos y cantidades del pedido.",
+        centralized ? 503 : 409,
       );
     }
-    centralized = !pickupAvailableAtEveryBranch;
   }
   const allocationBranchIds = order.fulfillment === "delivery" || centralized
     ? branchIds
@@ -187,7 +186,7 @@ export async function createOrderInTransaction(client, order, accountId) {
   const fulfillmentItemsByProduct = new Map();
   for (const item of order.items) {
     const sourceProduct = productsById.get(item.productId);
-    const product = order.fulfillment === "pickup" && pickupAvailableAtEveryBranch
+    const product = order.fulfillment === "pickup" && !centralized
       ? productAtBranch(sourceProduct, pickupBranch)
       : sourceProduct;
     const existing = fulfillmentItemsByProduct.get(product.id);

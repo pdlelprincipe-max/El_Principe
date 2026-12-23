@@ -146,7 +146,7 @@ test("pickup at any selected branch is allowed when all products have stock at a
   assert.deepEqual(client.state.allocations, [[1, "oeste", 2]]);
 });
 
-test("pickup centralizes when a branch cannot cover the full requested quantity", async () => {
+test("pickup allows a branch with enough stock when another branch cannot cover the requested quantity", async () => {
   const products = [{ id: "multi", name: "Producto compartido", price: "10.00", sku: "SKU-MULTI", branch_id: null }];
   const inventory = [
     { productId: "multi", branch_id: "centro", quantity: 3 },
@@ -165,9 +165,9 @@ test("pickup centralizes when a branch cannot cover the full requested quantity"
 
   const result = await createOrderInTransaction(client, order, "account-1");
 
-  assert.equal(result.centralized, true);
-  assert.equal(result.pickupBranchId, "centro");
-  assert.deepEqual(client.state.allocations, [[1, "centro", 2]]);
+  assert.equal(result.centralized, false);
+  assert.equal(result.pickupBranchId, "sur");
+  assert.deepEqual(client.state.allocations, [[1, "sur", 2]]);
 });
 
 test("pickup centralizes mixed-branch products and reserves stock from their source branches", async () => {
@@ -278,16 +278,62 @@ test("the same SKU stocked as a branch-specific product in all four branches is 
   assert.deepEqual(client.state.allocations, [[1, "sur", 2]]);
 });
 
-test("matching SKU copies in fewer than four branches centralize the pickup", async () => {
-  const products = branches
-    .filter((branch) => branch.id !== "oeste")
-    .map((branch) => ({
-      id: `partial-sku-${branch.id}`,
-      name: "Producto parcial",
-      price: "15.00",
-      sku: "SKU-PARTIAL",
-      branch_id: branch.id,
-    }));
+test("matching SKU copies in two or three branches allow pickup at any stocked copy", async (t) => {
+  for (const availableBranches of [
+    ["centro", "norte"],
+    ["centro", "norte", "sur"],
+  ]) {
+    await t.test(`${availableBranches.length} branches`, async () => {
+      const products = branches
+        .filter((branch) => availableBranches.includes(branch.id))
+        .map((branch) => ({
+          id: `partial-sku-${branch.id}`,
+          name: "Producto parcial",
+          price: "15.00",
+          sku: "SKU-PARTIAL",
+          branch_id: branch.id,
+        }));
+      const inventory = products.map((product) => ({
+        productId: product.id,
+        branch_id: product.branch_id,
+        quantity: 5,
+      }));
+      const client = createOrderClient(products, inventory);
+      const order = parseOrder({
+        name: "Ana",
+        phone: "999123456",
+        fulfillment: "pickup",
+        branchId: "norte",
+        items: [{ productId: "partial-sku-centro", quantity: 2 }],
+      });
+
+      const result = await createOrderInTransaction(client, order, "account-1");
+
+      assert.equal(result.centralized, false);
+      assert.equal(result.pickupBranchId, "norte");
+      assert.equal(client.state.items[0][1], "partial-sku-norte");
+      assert.deepEqual(client.state.allocations, [[1, "norte", 2]]);
+    });
+  }
+});
+
+test("pickup allows a shared branch that can fulfill every product in the cart", async () => {
+  const products = [
+    ...["centro", "norte"].map((branchId) => ({
+      id: `product-a-${branchId}`,
+      name: "Producto A",
+      price: "10.00",
+      sku: "SKU-A",
+      branch_id: branchId,
+    })),
+    ...["norte", "sur"].map((branchId) => ({
+      id: `product-b-${branchId}`,
+      name: "Producto B",
+      price: "12.00",
+      sku: "SKU-B",
+      branch_id: branchId,
+    })),
+  ];
   const inventory = products.map((product) => ({
     productId: product.id,
     branch_id: product.branch_id,
@@ -299,14 +345,18 @@ test("matching SKU copies in fewer than four branches centralize the pickup", as
     phone: "999123456",
     fulfillment: "pickup",
     branchId: "norte",
-    items: [{ productId: "partial-sku-centro", quantity: 2 }],
+    items: [
+      { productId: "product-a-centro", quantity: 1 },
+      { productId: "product-b-norte", quantity: 2 },
+    ],
   });
 
   const result = await createOrderInTransaction(client, order, "account-1");
 
-  assert.equal(result.centralized, true);
-  assert.equal(result.pickupBranchId, "centro");
-  assert.deepEqual(client.state.allocations, [[1, "centro", 2]]);
+  assert.equal(result.centralized, false);
+  assert.equal(result.pickupBranchId, "norte");
+  assert.deepEqual(client.state.items.map((item) => item[1]).sort(), ["product-a-norte", "product-b-norte"]);
+  assert.deepEqual(client.state.allocations.map((allocation) => allocation[1]), ["norte", "norte"]);
 });
 
 test("matching branch products by name and attributes allows pickup when their SKUs differ", async () => {

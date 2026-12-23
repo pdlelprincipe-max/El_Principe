@@ -357,13 +357,16 @@ function App() {
   );
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const cartTotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const pickupAvailableAtEveryBranch = cartItems.length > 0
-    && branches.length === 4
-    && branches.every((branch) => cartHasPickupStockAtBranch(cartItems, branch, products));
-  const pickupNeedsCentralization = cartItems.length > 0 && !pickupAvailableAtEveryBranch;
+  const pickupBranches = cartItems.length > 0
+    ? branches.filter((branch) => cartHasPickupStockAtBranch(cartItems, branch, products))
+    : [];
+  const pickupCanBeFulfilled = pickupBranches.length > 0;
+  const pickupNeedsCentralization = cartItems.length > 0 && !pickupCanBeFulfilled;
   const centralBranch = branches.find((branch) => branch.id === "centro");
-  const effectivePickupBranchId = pickupAvailableAtEveryBranch
-    ? checkout.branchId
+  const effectivePickupBranchId = pickupCanBeFulfilled
+    ? pickupBranches.some((branch) => branch.id === checkout.branchId)
+      ? checkout.branchId
+      : pickupBranches[0].id
     : centralBranch?.id ?? "centro";
   const selectedProduct = products.find((product) => product.id === selectedProductId) ?? null;
   const selectedProductStock = selectedProduct ? availableStock(selectedProduct) : 0;
@@ -1148,7 +1151,7 @@ function App() {
           {checkout.fulfillment === "pickup" ? pickupNeedsCentralization ? <>
             <label>Sede asignada para recojo<select value={effectivePickupBranchId} disabled><option value={effectivePickupBranchId}>{centralBranch?.name ?? "Centro"} (sede central)</option></select></label>
             <p className="pickup-centralization-note" role="status">El carrito tiene disponibilidad distinta por sede. El pedido se asignará a {centralBranch?.name ?? "Centro"} (sede central); el encargado coordinará la consolidación o se comunicará contigo.</p>
-          </> : <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <>
+          </> : <label>¿Dónde quieres recogerlo?<select required value={effectivePickupBranchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}>{pickupBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <>
             <label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label>
             <label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label>
             <label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label>
