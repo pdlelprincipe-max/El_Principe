@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { generateChatReply } from "../src/chatbot.js";
 import { parseOption } from "../src/routes/chat.js";
+import { branches } from "../src/seed.js";
 
 const product = {
   id: "detergente-1",
@@ -61,9 +62,9 @@ test("staff handoff records a request and branch options show store locations", 
   assert.equal(staffResult.needsStaff, true);
 
   const branchResult = await generateChatReply(
-    { query: async () => ({ rows: [{ name: "Centro" }, { name: "Norte" }] }) },
+    { query: async () => ({ rows: branches }) },
     { type: "branches" },
   );
-  assert.match(branchResult.reply, /Centro, Norte/);
+  assert.match(branchResult.reply, /Centro, Norte, Oeste, Sur/);
   assert.equal(branchResult.choices[0].option.type, "catalog");
 });

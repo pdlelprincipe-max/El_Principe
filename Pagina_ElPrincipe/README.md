@@ -14,7 +14,7 @@ Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálog
 
 4. Abre `http://localhost:8080`. El acceso de personal usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` del `.env`.
 
-Las sedes Centro, Norte y Sur se inicializan al iniciar la API. No se cargan productos de demostración: importa el catálogo real desde el panel de administración. El inventario y los pedidos se guardan en PostgreSQL.
+Las sedes Centro, Norte, Oeste y Sur se inicializan al iniciar la API; en instalaciones existentes, Oeste se agrega al reiniciarla. La estructura de PostgreSQL ya permite sedes adicionales, así que no requiere alterar tablas. El inventario de Oeste empieza sin existencias y debe cargarse para esa sede; no se copia el stock de las demás. No se cargan productos de demostración: importa el catálogo real desde el panel de administración. El inventario y los pedidos se guardan en PostgreSQL.
 
 ## Desplegar la web y la API por separado
 

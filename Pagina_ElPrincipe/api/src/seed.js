@@ -4,6 +4,7 @@ import { pool } from "./db.js";
 export const branches = [
   { id: "centro", name: "Centro" },
   { id: "norte", name: "Norte" },
+  { id: "oeste", name: "Oeste" },
   { id: "sur", name: "Sur" },
 ];
 

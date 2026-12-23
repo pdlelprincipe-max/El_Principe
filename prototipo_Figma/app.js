@@ -27,8 +27,8 @@ const products = [
 ];
 
 const storageKeys = { inventory: "principe-inventory-v1", cart: "principe-cart-v1", productView: "principe-product-view-v1", theme: "principe-theme-v1" };
-const branches = ["Centro", "Norte", "Sur"];
-const branchNames = { Centro: "AV. España", Norte: "Sede 2", Sur: "Sede 3" };
+const branches = ["Centro", "Norte", "Oeste", "Sur"];
+const branchNames = { Centro: "AV. España", Norte: "Sede 2", Oeste: "Oeste", Sur: "Sede 3" };
 const money = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", maximumFractionDigits: 2 });
 const productGrid = document.querySelector("#product-grid");
 const searchInput = document.querySelector("#product-search");
@@ -74,12 +74,15 @@ function loadJson(key, fallback) {
 
 function loadInventory() {
   const saved = loadJson(storageKeys.inventory, null);
-  if (!saved || typeof saved !== "object") return Object.fromEntries(products.map((product) => [product.id, { ...product.stock }]));
+  if (!saved || typeof saved !== "object") return Object.fromEntries(products.map((product) => [
+    product.id,
+    Object.fromEntries(branches.map((branch) => [branch, product.stock[branch] ?? 0])),
+  ]));
   return Object.fromEntries(products.map((product) => {
     const stored = saved[product.id];
     return [product.id, Object.fromEntries(branches.map((branch) => {
       const quantity = stored && Number(stored[branch]);
-      return [branch, Number.isInteger(quantity) && quantity >= 0 ? quantity : product.stock[branch]];
+      return [branch, Number.isInteger(quantity) && quantity >= 0 ? quantity : product.stock[branch] ?? 0];
     }))];
   }));
 }
@@ -266,7 +269,7 @@ function renderProducts() {
         .map((branch) => `${branchNames[branch]} (${inventory[product.id][branch]} ${inventory[product.id][branch] === 1 ? "unidad" : "unidades"})`);
       const availability = availableAt.length
         ? `Disponible en: ${availableAt.join(", ")}.`
-        : "Actualmente está agotado en las tres sedes.";
+        : "Actualmente está agotado en todas las sedes.";
       addChatMessage(`${product.name}: ${product.description} Marca ${product.brand}. Precio ${money.format(product.price)}. ${availability}`, "bot");
     });
     actions.append(addButton, detailsButton);
@@ -484,7 +487,7 @@ function renderInventory() {
   const stats = document.querySelector("#inventory-stats");
   stats.replaceChildren();
   [
-    [generalView ? "Unidades en las 3 sedes" : `Unidades en sede ${branchNames[perspective]}`, selectedStock],
+    [generalView ? `Unidades en las ${branches.length} sedes` : `Unidades en sede ${branchNames[perspective]}`, selectedStock],
     ["Productos en catálogo", products.length],
     ["Productos con stock bajo", lowStock],
   ].forEach(([label, value]) => {
@@ -500,11 +503,11 @@ function renderInventory() {
 
   document.querySelector("#inventory-table-title").textContent = generalView ? "Inventario general por producto" : `Inventario de sede ${branchNames[perspective]}`;
   document.querySelector("#inventory-table-description").textContent = generalView
-    ? "Consulta y edita el inventario de las tres sedes."
+    ? `Consulta y edita el inventario de las ${branches.length} sedes.`
     : `Consulta y edita únicamente las existencias de la sede ${branchNames[perspective]}.`;
   document.querySelector("#inventory-footnote-text").textContent = generalView
-    ? "La vista general reúne las existencias de las tres sedes. El cliente ve el stock combinado."
-    : "Solo se muestra el inventario de esta sede. El catálogo del cliente sigue sumando las existencias de las tres.";
+    ? `La vista general reúne las existencias de las ${branches.length} sedes. El cliente ve el stock combinado.`
+    : `Solo se muestra el inventario de esta sede. El catálogo del cliente sigue sumando las existencias de las ${branches.length}.`;
 }
 
 function showStoreView() {
@@ -571,7 +574,7 @@ function addChatProduct(product) {
 function botReply(message) {
   const text = message.toLocaleLowerCase("es");
   if (/(sede|tienda|direccion|dirección|horario|abren|abierto)/.test(text)) {
-    addChatMessage("Tenemos tres sedes: Av. España, Sede 2 y Sede 3. En el panel de tienda puedes consultar sus inventarios. Los horarios de atención se confirman directamente con cada sede.", "bot");
+    addChatMessage(`Tenemos cuatro sedes: Av. España, Sede 2, Oeste y Sede 3. En el panel de tienda puedes consultar sus inventarios. Los horarios de atención se confirman directamente con cada sede.`, "bot");
     return;
   }
   if (/(pedido|pedir|comprar|carrito|orden)/.test(text)) {
@@ -595,7 +598,7 @@ function botReply(message) {
     const product = products.find((item) => text.includes(item.name.toLocaleLowerCase("es")) || text.includes(item.brand.toLocaleLowerCase("es")));
     if (product) {
       const stock = availableStock(product);
-      addChatMessage(`${product.name} es de la marca ${product.brand}, cuesta ${money.format(product.price)} y ${stock ? `tenemos ${stock} unidades en total entre las tres sedes` : "está agotado temporalmente"}.`, "bot");
+      addChatMessage(`${product.name} es de la marca ${product.brand}, cuesta ${money.format(product.price)} y ${stock ? `tenemos ${stock} unidades en total entre las ${branches.length} sedes` : "está agotado temporalmente"}.`, "bot");
       addChatProduct(product);
     } else {
       addChatMessage("Puedo ayudarte a encontrar un producto. ¿Qué buscas: limpieza, cocina, baño u organización?", "bot");
@@ -606,7 +609,7 @@ function botReply(message) {
     }
     return;
   }
-  addChatMessage("Puedo ayudarte con productos, marcas, precios, disponibilidad en las tres sedes o con tu pedido. ¿Qué necesitas?", "bot");
+  addChatMessage(`Puedo ayudarte con productos, marcas, precios, disponibilidad en las ${branches.length} sedes o con tu pedido. ¿Qué necesitas?`, "bot");
 }
 
 function addChatAction(label, action) {

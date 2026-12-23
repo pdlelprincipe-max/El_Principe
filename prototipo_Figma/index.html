@@ -21,7 +21,7 @@
         <kbd>Buscar</kbd>
       </label>
       <div class="header-actions">
-        <button class="branch-link" id="branch-info-button"><span class="pin-icon">⌖</span><span><small>ATENDEMOS EN</small><strong>3 sedes</strong></span></button>
+        <button class="branch-link" id="branch-info-button"><span class="pin-icon">⌖</span><span><small>ATENDEMOS EN</small><strong>4 sedes</strong></span></button>
         <button class="theme-toggle" type="button" aria-label="Cambiar a tema oscuro" aria-pressed="false" title="Cambiar a tema oscuro"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Tema oscuro</span></button>
         <button class="cart-button" id="cart-open" aria-label="Abrir carrito"><span class="cart-icon">♧</span><span class="cart-label">Mi carrito</span><span class="cart-count" id="cart-count">0</span></button>
       </div>
@@ -37,7 +37,7 @@
           <h1 id="hero-title">Un hogar limpio<br>se siente <em>distinto.</em></h1>
           <p>Encuentra tus esenciales de limpieza y hogar favoritos. Lo que buscas, más cerca de ti.</p>
           <button class="button button-dark" id="shop-now">Descubrir productos <span aria-hidden="true">→</span></button>
-          <div class="hero-trust"><span>✓</span> Inventario disponible en nuestras 3 sedes</div>
+          <div class="hero-trust"><span>✓</span> Inventario disponible en nuestras 4 sedes</div>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="hero-circle"></div><div class="hero-sparkle sparkle-a">✳</div><div class="hero-sparkle sparkle-b">✦</div>
@@ -51,7 +51,7 @@
 
       <section class="benefits" aria-label="Beneficios">
         <div class="benefit"><span class="benefit-icon icon-delivery">📈</span><span><strong>Compra sin complicaciones</strong><small>Haz tu pedido en pocos pasos</small></span></div>
-        <div class="benefit"><span class="benefit-icon icon-stock">📅</span><span><strong>3 sedes, un solo catálogo</strong><small>Más productos para elegir</small></span></div>
+        <div class="benefit"><span class="benefit-icon icon-stock">📅</span><span><strong>4 sedes, un solo catálogo</strong><small>Más productos para elegir</small></span></div>
         <div class="benefit"><span class="benefit-icon icon-help">✳</span><span><strong>¿Tienes dudas?</strong><small>Estamos aquí para ayudarte</small></span></div>
       </section>
 
@@ -87,6 +87,7 @@
                 <option value="Todas">Todas las sedes</option>
                 <option value="Centro">AV. España</option>
                 <option value="Norte">Sede 2</option>
+                <option value="Oeste">Oeste</option>
                 <option value="Sur">Sede 3</option>
               </select>
             </label>
@@ -132,11 +133,11 @@
 
     <section class="store-view" id="store-view" hidden>
       <div class="store-topline"><button class="back-to-shop" id="back-to-shop">← Volver a la tienda</button><div class="store-tools"><button class="theme-toggle" type="button" aria-label="Cambiar a tema oscuro" aria-pressed="false" title="Cambiar a tema oscuro"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Tema oscuro</span></button><span class="store-badge"><span></span> VISTA DE PERSONAL</span></div></div>
-      <div class="store-heading"><div><div class="section-kicker">GESTIÓN DE SUCURSALES</div><h1>Inventario de tienda<span>.</span></h1><p>Consulta y actualiza las existencias de cada sede.</p></div><label class="branch-select-label">Perspectiva del inventario<select id="inventory-branch"><option value="General">Vista general · 3 sedes</option><option value="Centro">Sede AV. España</option><option value="Norte">Sede 2</option><option value="Sur">Sede 3</option></select></label></div>
+      <div class="store-heading"><div><div class="section-kicker">GESTIÓN DE SUCURSALES</div><h1>Inventario de tienda<span>.</span></h1><p>Consulta y actualiza las existencias de cada sede.</p></div><label class="branch-select-label">Perspectiva del inventario<select id="inventory-branch"><option value="General">Vista general · 4 sedes</option><option value="Centro">Sede AV. España</option><option value="Norte">Sede 2</option><option value="Oeste">Oeste</option><option value="Sur">Sede 3</option></select></label></div>
       <div class="inventory-stats" id="inventory-stats"></div>
       <div class="inventory-panel"><div class="inventory-toolbar"><div><strong id="inventory-table-title">Existencias por producto</strong><span id="inventory-table-description">Los cambios se reflejan en el catálogo para clientes.</span></div><label class="inventory-search"><span>⌕</span><input id="inventory-search" type="search" placeholder="Buscar producto..." aria-label="Buscar producto en inventario"></label></div>
         <div class="inventory-scroll"><table class="inventory-table"><thead><tr id="inventory-head"><th>PRODUCTO</th><th>MARCA</th><th>PRECIO</th></tr></thead><tbody id="inventory-body"></tbody></table></div>
-        <div class="inventory-footnote"><span>⚠️</span><span id="inventory-footnote-text">El cliente ve el stock combinado de las tres sedes.</span></div>
+        <div class="inventory-footnote"><span>⚠️</span><span id="inventory-footnote-text">El cliente ve el stock combinado de las cuatro sedes.</span></div>
       </div>
       <div class="prototype-note"><strong>Prototipo de demostración.</strong> Los productos y las cantidades son datos de ejemplo y se guardan en este navegador.</div>
     </section>
@@ -149,7 +150,7 @@
         <label for="customer-contact">Teléfono o WhatsApp</label><input id="customer-contact" name="contact" required type="tel" maxlength="24" placeholder="Tu número de contacto">
         <label for="delivery-method">Forma de entrega</label><select id="delivery-method" name="deliveryMethod"><option value="pickup" selected>Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select>
         <div class="checkout-fields" id="pickup-fields">
-          <label for="pickup-branch">¿Dónde quieres recogerlo?</label><select id="pickup-branch" name="branch" required><option value="" selected disabled>Selecciona una sede</option><option value="AV.España">Sede AV. España</option><option value="Sede 2">Sede 2</option><option value="Sede 3">Sede 3</option></select>
+          <label for="pickup-branch">¿Dónde quieres recogerlo?</label><select id="pickup-branch" name="branch" required><option value="" selected disabled>Selecciona una sede</option><option value="AV.España">Sede AV. España</option><option value="Sede 2">Sede 2</option><option value="Oeste">Oeste</option><option value="Sede 3">Sede 3</option></select>
         </div>
         <div class="checkout-fields" id="delivery-fields" hidden>
           <label for="delivery-address">Dirección de entrega</label><input id="delivery-address" name="deliveryAddress" autocomplete="street-address" maxlength="120" placeholder="Calle, avenida y número" required disabled>
