@@ -884,7 +884,7 @@ function App() {
               })}
             </div> : <div className="empty-results"><strong>No encontramos productos</strong><p>Prueba otra búsqueda o marca.</p></div>}
           </section>
-          <section className="branch-note"><span>✳</span><p><strong>Un catálogo, tres tiendas.</strong> Consulta productos de todas nuestras sedes y elige recojo o delivery al hacer tu pedido.</p></section>
+          <section className="branch-note"><span>✳</span><p><strong>Un catálogo, cuatro tiendas.</strong> Consulta productos de todas nuestras sedes y elige recojo o delivery al hacer tu pedido.</p></section>
         </main>
       ) : (
         <main className="staff-page">
